@@ -82,7 +82,7 @@ test('rodada 6: /?busca=<termo> é da Casa (200), qualquer outra consulta segue 
   assert.equal(r.status, 404); assert.match(r.headers.get('content-type'), /json/);
   r = await pega('/casa/logica.js');
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /javascript/);
-  assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+  assert.equal(r.headers.get('cross-origin-opener-policy'), 'same-origin', 'rodada 21: a mesma dos apps (senão cada clique abre mais uma aba do app)');
 });
 
 test('rodada 6: X-Request-Id (devolve o do proxy se for simples, senão cria) e /patio, /orcador levam ao app de verdade (o Orçador agora aqui dentro)', async () => {
