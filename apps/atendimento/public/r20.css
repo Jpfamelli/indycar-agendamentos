@@ -30,6 +30,13 @@ html.embutido #faixaSaude.r18-zap,html.embutido.r18-zap-parado #faixaSaude.r18-z
 .embutido-painel .conversas-layout,.embutido-painel .conversas-layout.ficha-fechada{grid-template-columns:minmax(0,1fr)}
 .embutido-painel #btnVoltarLista,.embutido-painel #hojePainel,.embutido-painel .chat-vazio-espera{display:none!important}
 .embutido-painel .r20-sem-conversa:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:10px;max-width:340px;text-align:center;padding:24px 16px}
+/* rodada 21: no painel, o nome e o telefone já estão no topo (o app de fora mostra): aqui não se repetem, e o botão
+   "Detalhes" sobe para a linha dos ícones. A conversa ganha uma linha inteira de altura. "Próxima da fila" também sai:
+   o painel é a conversa DAQUELE cartão do funil. */
+.embutido-painel #chatAvatar,.embutido-painel #chatNome,.embutido-painel #chatTelefone,.embutido-painel #btnProximaChat{display:none!important}
+.embutido-painel #chat:not(.det-aberto) .chat-quem{flex:1 1 100%;height:0;min-height:0;padding:0;margin-bottom:-6px}
+.embutido-painel #chat:not(.det-aberto) .chat-detalhes{right:52px}
+.embutido-painel #chat.det-aberto .chat-quem{min-height:44px}
 .r20-sem-conversa h2{font-family:var(--fonte-cond);font-weight:700;font-size:1.5rem;margin:0;color:var(--texto-forte)}
 .r20-sem-conversa p{margin:0;color:var(--cinza);line-height:1.5}
 .r20-sem-conversa .btn{min-height:44px;margin-top:6px}

@@ -52,16 +52,24 @@
   async function moverCartaoParaAgendado(sb, conv, campos) {
     try {
       if (!sb || !conv) return null;
-      let q = sb.from('leads').select('id,status,responsavel_id,cliente_id,telefone,nome,servico,valor_orcado,carro_modelo,placa,created_at,updated_at').in('status', ANTES_DE_AGENDAR);
-      if (RE_UUID.test(String(conv.cliente_id || ''))) q = q.eq('cliente_id', conv.cliente_id);
-      else {
-        const tels = telefonesIguais(conv.telefone_e164 || conv.telefone);
-        if (!tels.length) return null;
-        q = q.in('telefone', tels);
+      const COLUNAS = 'id,status,responsavel_id,cliente_id,telefone,nome,servico,valor_orcado,carro_modelo,placa,created_at,updated_at';
+      const abertos = () => sb.from('leads').select(COLUNAS).in('status', ANTES_DE_AGENDAR);
+      const tels = telefonesIguais(conv.telefone_e164 || conv.telefone);
+      const temCliente = RE_UUID.test(String(conv.cliente_id || ''));
+      let cartao = null;
+      if (temCliente) {
+        const { data, error } = await abertos().eq('cliente_id', conv.cliente_id).order('created_at', { ascending: false }).limit(20);
+        if (error) return null;
+        cartao = escolherCartao(data);
       }
-      const { data, error } = await q.order('created_at', { ascending: false }).limit(20);
-      if (error) return null;
-      const cartao = escolherCartao(data);
+      /* rodada 21: cartão aberto SEM cadastro ligado (contato criado à mão no funil, ou que entrou antes de o cliente
+         existir) só se acha pelo telefone. Sem esta segunda procura, todo horário marcado para esse cliente criava um
+         segundo cartão. Cartão já ligado a OUTRO cadastro com o mesmo número não é tocado. */
+      if (!cartao && tels.length) {
+        const { data, error } = await abertos().in('telefone', tels).order('created_at', { ascending: false }).limit(20);
+        if (error) return null;
+        cartao = escolherCartao((data || []).filter((l) => !temCliente || !l.cliente_id || l.cliente_id === conv.cliente_id));
+      }
       if (!cartao) return null;
       const r = await sb.from('leads').update(camposDoAgendado(cartao, campos)).eq('id', cartao.id).in('status', ANTES_DE_AGENDAR).select();
       if (r.error || !Array.isArray(r.data) || !r.data.length) return null;   // 0 linhas = a regra do banco barrou (cartão de colega)
@@ -69,7 +77,13 @@
     } catch (e) { return null; }
   }
 
-  const api = { ANTES_DE_AGENDAR, telefonesIguais, escolherCartao, camposDoAgendado, moverCartaoParaAgendado };
+  /** Rodada 21: "só o último pedido vale". nova() abre um pedido e devolve a vez dele; vale(vez) diz se ainda é o último. */
+  function criarVez() {
+    let atual = 0;
+    return { nova() { atual += 1; return atual; }, vale(vez) { return vez === atual; } };
+  }
+
+  const api = { ANTES_DE_AGENDAR, telefonesIguais, escolherCartao, camposDoAgendado, moverCartaoParaAgendado, criarVez };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.R20Regras = api;
 })(typeof window !== 'undefined' ? window : globalThis);

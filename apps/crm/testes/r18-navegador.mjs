@@ -136,7 +136,8 @@ try {
   await s.page.reload({ waitUntil: 'domcontentloaded' });
   await s.page.waitForFunction(() => document.querySelector('#r18Tarefas') && !document.querySelector('#r18Tarefas').hidden, { timeout: 25000 }); await espera(1000);
   const sw = await s.page.evaluate(async () => ({ ctrl: !!navigator.serviceWorker.controller, chaves: await caches.keys(), arquivos: await Promise.all(['r18.js', 'r18-casa.js', 'r18.css'].map(async f => !!(await caches.match(f)) || !!(await caches.match('/' + f)))) }));
-  conferir('service worker: 2ª visita controlada, v22 e os 3 arquivos da R18 em cache', sw.ctrl && sw.chaves.some(c => /crm-v22$/.test(c)) && sw.arquivos.every(Boolean), JSON.stringify(sw));
+  /* rodada 21: a versão do cache anda a cada rodada (v23 na R20); o roteiro confere "v22 ou mais nova" em vez de travar no número */
+  conferir('service worker: 2ª visita controlada, v22 ou mais nova e os 3 arquivos da R18 em cache', sw.ctrl && sw.chaves.some(c => Number(/crm-v(\d+)$/.exec(c)?.[1]) >= 22) && sw.arquivos.every(Boolean), JSON.stringify(sw));
   conferir('service worker: zero erro de console', s.erros.length === 0, s.erros.slice(0, 3).join(' | '));
   await s.page.close();
 } finally { await browser.close(); }

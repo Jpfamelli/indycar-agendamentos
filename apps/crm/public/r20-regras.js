@@ -35,6 +35,13 @@
     return d.length === 10 || d.length === 11 ? d : '';
   }
 
+  /** Rodada 21: o mesmo número com e sem o 9 depois do DDD é o mesmo telefone (o WhatsApp antigo grava sem o 9). */
+  function mesmoTelefone(a, b) {
+    const x = tel(a), y = tel(b);
+    if (!x || !y) return false;
+    return x === y || (x.slice(0, 2) === y.slice(0, 2) && x.slice(-8) === y.slice(-8));
+  }
+
   /**
    * O que este login vê no app unificado. `pode(app)` responde se o perfil usa aquele app (CrmUtils.acessoApp).
    * `naCentral`: as Conversas e o Orçador são molduras de /atendimento/ e /orcador/, que só existem na Central.
@@ -82,7 +89,7 @@
    *   limpar   true quando o endereço trazia pedido (sai da barra depois de lido: telefone não fica no histórico)
    */
   function lerEntrada(busca, fragmento) {
-    const out = { aba: null, moldura: null, orcador: null, limpar: false };
+    const out = { aba: null, moldura: null, orcador: null, limpar: false };   // + painel: { telefone, nome } quando o link pede o painel do funil
     let q;
     try { q = new URLSearchParams(String(busca || '')); } catch { return out; }
     const frag = String(fragmento || '');
@@ -99,6 +106,9 @@
         return out;
       }
       out.aba = 'conversas';
+      /* rodada 21: "&painel=1" (links da Casa, Agenda e Comunicar) pede o PAINEL do funil daquele telefone, não a caixa
+         de entrada. Só com telefone; com "conversa=<id>" (sem telefone) continua a aba Conversas na conversa certa. */
+      if (q.get('painel') === '1' && tel(atd.get('tel'))) out.painel = { telefone: tel(atd.get('tel')), nome: String(atd.get('nome') || '').slice(0, 60) };
       atd.delete('embutido'); atd.delete('painel');
       if (dentro && !AJUSTES_ATD.includes(dentro)) atd.delete('aba');
       const resto = atd.toString();
@@ -109,6 +119,21 @@
     if (m && ABA_DO_ENDERECO[m[1]]) out.aba = ABA_DO_ENDERECO[m[1]];
     return out;
   }
+
+  /** Rodada 21: pedido que chega com o app JÁ aberto, pelo "#" (não recarrega a página): "#ir=<consulta>[#fragmento do
+   *  Orçador]" -> { busca: '?aba=…' | '', fragmento: '#/…' | '' }; qualquer outro "#" -> null. É o mesmo contrato de
+   *  quem manda (IndyCarPassagens.lerNoLugar, na Casa, na Agenda e no Comunicar). */
+  function lerNoLugar(hash) {
+    const m = /^#ir=(.*)$/.exec(String(hash || ''));
+    if (!m) return null;
+    let s;
+    try { s = decodeURIComponent(m[1]); } catch { return null; }
+    if (s.length > 900) return null;
+    const i = s.indexOf('#');
+    const busca = i < 0 ? s : s.slice(0, i);
+    return { busca: busca ? '?' + busca : '', fragmento: i < 0 ? '' : s.slice(i) };
+  }
+  const CANAL = 'indycar-crm';
 
   /** O cartão do funil de um telefone: o aberto mais novo; sem aberto, o mais novo de todos; sem nenhum, null. */
   function cartaoDoTelefone(leads, telefone) {
@@ -153,5 +178,5 @@
     return { titulo: String(zap.titulo || 'WhatsApp parado'), situacao: s.charAt(0).toUpperCase() + s.slice(1), acao: String(zap.acao || '') };
   }
 
-  return { ABAS_DO_TOPO, ABA_DO_ENDERECO, ENDERECO_DA_ABA, AJUSTES_ATD, ABERTAS, tel, modoDaPessoa, enderecoDoOrcador, enderecoDaMoldura, lerEntrada, cartaoDoTelefone, telDoLink, pedidoDoCrm, textoZap };
+  return { ABAS_DO_TOPO, ABA_DO_ENDERECO, ENDERECO_DA_ABA, AJUSTES_ATD, ABERTAS, tel, mesmoTelefone, modoDaPessoa, enderecoDoOrcador, enderecoDaMoldura, lerEntrada, lerNoLugar, CANAL, cartaoDoTelefone, telDoLink, pedidoDoCrm, textoZap };
 });

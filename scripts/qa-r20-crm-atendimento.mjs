@@ -242,7 +242,7 @@ async function diaADia(w, tema, completo) {
   await page.evaluate(() => document.getElementById('r20PainelFechar').click());
   const abas0 = (await browser.pages()).length;
   await page.evaluate(() => { const a = document.createElement('a'); a.href = '/orcador/#/historico/11111111-1111-4111-8111-111111111111'; a.id = 'r20LinkTeste'; a.textContent = 'orçamento'; document.querySelector('#view-clientes').append(a); a.click(); a.remove(); });
-  const dentro = await ate(() => page.evaluate(() => document.getElementById('view-orcador').classList.contains('active') && /historico\/11111111/.test(document.getElementById('r20MolduraOrcador').src)));
+  const dentro = await ate(() => page.evaluate(() => document.getElementById('view-orcador').classList.contains('active') && /historico\/11111111/.test(document.getElementById('r20MolduraOrcador').contentWindow.location.href)));   // rodada 21: a moldura já carregada troca de endereço sem empilhar histórico (location.replace); o atributo src fica o da primeira carga
   conferir(`${rot} link de orçamento (ficha, "Orçamento enviado") abre na aba Orçador, sem aba nova do navegador`, dentro && (await browser.pages()).length === abas0);
   conferir(`${rot} zero erro de console`, !s.erros.length, s.erros.slice(0, 4).join(' ‖ '));
   await s.ctx.close();
@@ -268,7 +268,8 @@ async function linksEServiceWorker() {
   conferir(`${rot} 1ª visita: os dois service workers de verdade instalam`, sw1 === '/atendimento/,/crm/', String(sw1));
   const cache = await page.evaluate(async () => { const chaves = await caches.keys(); const c = await caches.open(chaves.find((k) => k.startsWith('indycar-atendimento-'))); const casca = await c.match('/atendimento/'); const t = casca ? await casca.text() : '';
     const crm = await caches.open(chaves.find((k) => /^indycar-crm-v/.test(k))); return { chaves: chaves.join(','), cascaAtd: /id="telaApp"/.test(t) && !/id="kanban"/.test(t), redirecionada: casca?.redirected, r20: !!(await c.match('/atendimento/r20.js')) && !!(await crm.match('/crm/r20.js')) && !!(await crm.match('/crm/r20-regras.js')) && !!(await crm.match('/crm/r20.css')) }; });
-  conferir(`${rot} cache v23 (CRM) e v32 (Atendimento) com os arquivos da rodada; a casca guardada é a do Atendimento, não um redirecionamento`, /indycar-crm-v23/.test(cache.chaves) && /indycar-atendimento-v32/.test(cache.chaves) && cache.cascaAtd && !cache.redirecionada && cache.r20, JSON.stringify(cache));
+  /* rodada 21: "v23/v32 ou mais nova" (a versão anda a cada rodada) */
+  conferir(`${rot} cache v23+ (CRM) e v32+ (Atendimento) com os arquivos da rodada; a casca guardada é a do Atendimento, não um redirecionamento`, Number(/indycar-crm-v(\d+)/.exec(cache.chaves)?.[1]) >= 23 && Number(/indycar-atendimento-v(\d+)/.exec(cache.chaves)?.[1]) >= 32 && cache.cascaAtd && !cache.redirecionada && cache.r20, JSON.stringify(cache));
 
   /* segunda visita: tudo passa pelos service workers */
   await page.goto(`${BASE}/crm/#conversas`, { waitUntil: 'domcontentloaded' });

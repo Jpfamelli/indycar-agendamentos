@@ -335,7 +335,9 @@ $('#tblLeads').addEventListener('click', e => {
 
 /* link do aviso de distribuição: /?meus=1 abre "Meus contatos" */
 const _abrirPorLinkR3 = abrirPorLink;
-abrirPorLink = async function () {
+abrirPorLink = async function (pedido) {
+  /* rodada 21: pedido que não vem da barra de endereço (conversa embutida "abrir no CRM", "#ir=" dos outros apps) segue inteiro: antes se perdia aqui */
+  if (pedido instanceof URLSearchParams) return _abrirPorLinkR3(pedido);
   const p = new URLSearchParams(location.search);
   if (p.get('meus') === '1') { history.replaceState(null, '', location.pathname); $('#fResp').value = 'meus'; salvarResp(); irPara('leads'); refiltrarTela(); return; }
   return _abrirPorLinkR3();

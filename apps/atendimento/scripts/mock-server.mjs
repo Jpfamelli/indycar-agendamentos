@@ -752,7 +752,7 @@ http.createServer(async (req, res) => {
   /* ---------- Nomes (toda a equipe): o mínimo, sem e-mail nem telefone nem equipe ---------- */
   /* rodada 20: a rota que os links "?tel=" usam (antes o mock respondia 404 e a tela caía na leitura direta) */
   if (p === '/api/conversa-por-telefone' && m === 'GET') {
-    const t = String(url.searchParams.get('t') || '').replace(/D/g, '').replace(/^55(?=d{10,11}$)/, '');
+    const t = String(url.searchParams.get('t') || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');   // rodada 21: as barras tinham sumido ("/D/g" tirava a letra D, não a máscara)
     const c = DB.conversas.filter(x => x.telefone_e164 === t).sort((a, b) => String(b.ultima_mensagem_em || '').localeCompare(String(a.ultima_mensagem_em || '')))[0];
     return json(res, 200, { ok: true, conversaId: c ? c.id : null });
   }
