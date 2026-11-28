@@ -38,12 +38,14 @@ export function faisca(valores, { classe = '' } = {}) {
  * Investimento (barras Meta + Google) e conversas por dia (linha, média de 7 dias).
  * `dias`: [{ data, meta, google, gasto, contatos }] de painel-logica.somarDias.
  */
-export function graficoDiario(dias, { fonte = '', palavra = ['conversa', 'conversas'], janela = 7 } = {}) {
+export function graficoDiario(dias, { fonte = '', palavra = ['conversa', 'conversas'], janela = 7, campo = 'contatos' } = {}) {
   const lista = Array.isArray(dias) ? dias : [];
   const temGasto = lista.some((d) => ehNumero(d.gasto));
   const tetoGasto = tetoDoEixo(Math.max(0, ...lista.map((d) => d.gasto || 0)));
-  const media = mediaMovel(lista.map((d) => d.contatos), janela);
-  const tetoConversa = tetoDoEixo(Math.max(1, ...lista.map((d) => d.contatos || 0), ...media.filter(ehNumero)));
+  const media = mediaMovel(lista.map((d) => d[campo]), janela);
+  const tetoConversa = tetoDoEixo(Math.max(1, ...lista.map((d) => d[campo] || 0), ...media.filter(ehNumero)));
+  // rodada 21: dia que a coleta ainda não alcançou (há gasto conhecido em outros dias, não neste)
+  const semDado = (d) => temGasto && !ehNumero(d.gasto);
 
   const leitura = h('p', { class: 'gd-leitura', 'aria-live': 'polite' });
   const lerDia = (i) => {
@@ -51,7 +53,8 @@ export function graficoDiario(dias, { fonte = '', palavra = ['conversa', 'conver
     if (!d) return;
     const partes = [diaDaSemana(d.data) + ' · ' + dataCurta(d.data)];
     if (ehNumero(d.gasto)) partes.push(dinheiro(d.gasto, { centavos: false }) + ' investidos');
-    partes.push(d.contatos === 1 ? '1 ' + palavra[0] : inteiro(d.contatos) + ' ' + palavra[1]);
+    else if (semDado(d)) partes.push('sem dado de anúncio');
+    if (ehNumero(d[campo])) partes.push(Math.round(d[campo]) === 1 ? '1 ' + palavra[0] : inteiro(d[campo]) + ' ' + palavra[1]);
     leitura.textContent = partes.join(' · ');
     colunas.forEach((c, j) => c.classList.toggle('ativa', j === i));
   };
@@ -59,7 +62,7 @@ export function graficoDiario(dias, { fonte = '', palavra = ['conversa', 'conver
   const colunas = lista.map((d, i) => {
     const meta = fonte === 'google' ? 0 : d.meta || 0, google = fonte === 'meta' ? 0 : d.google || 0;
     const resto = Math.max(0, (d.gasto || 0) - meta - google);
-    return h('div', { class: 'gd-col', data: { i }, on: { pointerenter: () => lerDia(i) } },
+    return h('div', { class: 'gd-col' + (semDado(d) ? ' gd-sem' : ''), data: { i }, on: { pointerenter: () => lerDia(i) } },
       h('span', { class: 'gd-barra gd-google', style: { '--v': (google / tetoGasto).toFixed(4) } }),
       h('span', { class: 'gd-barra gd-meta', style: { '--v': ((meta + resto) / tetoGasto).toFixed(4) } }));
   });
@@ -94,7 +97,7 @@ export function graficoDiario(dias, { fonte = '', palavra = ['conversa', 'conver
 
   // dia mais movimentado já aparece escrito (quem não passa o dedo também lê alguma coisa)
   let pico = 0;
-  lista.forEach((d, i) => { if ((d.contatos || 0) > (lista[pico].contatos || 0)) pico = i; });
+  lista.forEach((d, i) => { if ((d[campo] || 0) > (lista[pico][campo] || 0)) pico = i; });
   if (lista.length) lerDia(pico);
   return h('div', { class: 'grafico-dia' }, area, leitura);
 }

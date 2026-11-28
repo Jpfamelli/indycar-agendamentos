@@ -9,9 +9,10 @@
 
 import { h, icone, trocar, menosMovimento } from '../dom.js';
 import { dinheiro, inteiro, porcento, ehNumero, dataLonga } from '../formato.js';
-import { heroi, somarDias, melhoresCampanhas, seloDaCampanha, fracao, semContaDe, semPedidoDeConta, oficina, fraseDaPerda } from '../painel-logica.js';
+import { heroi, somarDias, melhoresCampanhas, seloDaCampanha, fracao, semContaDe, semPedidoDeConta, oficina, fraseDaPerda,
+  anuncios, rotuloDaColeta, coberturaDaColeta, campanhasPorCusto, buscasSemContato, semGastoDesde } from '../painel-logica.js';
 import { graficoDiario, faisca, funil } from '../graficos.js';
-import { selo, vazio, ligarConta } from '../pecas.js';
+import { selo, vazio, ligarConta, avisoColeta } from '../pecas.js';
 import * as Estados from './estados.js';
 import { cabeca, datasDoPeriodo } from './cabeca.js';
 
@@ -70,7 +71,7 @@ const r2 = (v) => dinheiro(v, { centavos: true });
 
 function fraseDoHeroi(H) {
   return h('p', { class: 'heroi-frase' }, H.frase.map((parte, i) => (parte.numero != null
-    ? numeroVivo(parte.valor, n0, 'heroi-n' + (i === H.frase.length - 2 ? ' heroi-n-fim' : ''))
+    ? numeroVivo(parte.valor, parte.dinheiro ? r0 : n0, 'heroi-n' + (i === H.frase.length - 2 ? ' heroi-n-fim' : ''))
     : parte.texto)));
 }
 
@@ -228,6 +229,144 @@ function leituraDoPeriodo(ctx, campanhas, comparacao, semConta) {
       h('p', null, nome ? h('b', null, nome + ': ') : null, texto)))), 'cartao-leitura');
 }
 
+/* ------------------------------ conta ligada, pouca origem marcada (rodada 21) ------------------------------ */
+
+/* Com a conta ligada de verdade, a plataforma conta dezenas de contatos e a oficina marcou um ou dois como de anúncio.
+   A tela mostra os dois lados com o nome de cada um: o que a Meta e o Google contam (gasto, contatos, custo por contato)
+   e o que aconteceu na oficina com TODOS os contatos do período (horário, visita, serviço). Nada é estimado. */
+
+function contaDosAnuncios(ctx, A) {
+  return h('div', { class: 'heroi-conta' },
+    h('div', { class: 'heroi-conta-item' },
+      h('p', { class: 'mini' }, 'Cada contato custou'),
+      ehNumero(A.custo_plataforma)
+        ? h('p', { class: 'heroi-conta-v' }, numeroVivo(A.custo_plataforma, r2, 'conta-n conta-n-forte'))
+        : h('p', { class: 'heroi-conta-v heroi-conta-sem' }, 'sem dado'),
+      h('p', { class: 'heroi-conta-apoio' }, 'pela conta ' + A.contas + (ehNumero(A.custo_por_clique) ? ' · ' + r2(A.custo_por_clique) + ' por toque no anúncio' : ''))),
+    h('div', { class: 'heroi-conta-item' },
+      h('p', { class: 'mini' }, 'O que voltou'),
+      h('p', { class: 'heroi-conta-v heroi-conta-sem' }, 'sem dado'),
+      h('p', { class: 'heroi-conta-apoio' }, 'Falta marcar de onde veio cada contato para saber quanto os anúncios trouxeram. ',
+        h('a', { class: 'link-toque', href: ctx.hrefDaTela('clientes', { pendencia: 'sem_origem' }) }, 'Marcar a origem', icone('seta', 'icone-seta')))));
+}
+
+function reguaDosAnuncios(A, dias) {
+  const gastos = dias.map((d) => d.gasto), contatos = dias.map((d) => d.contatos_plataforma);
+  return h('section', { class: 'cartao regua', 'aria-label': 'Números dos anúncios no período' }, h('ul', { class: 'regua-in' },
+    instrumento('Investido em anúncio', ehNumero(A.gasto) ? r0(A.gasto) : null, 'conta ' + A.contas, gastos.some(ehNumero) ? gastos : null),
+    instrumento('Contatos pela plataforma', ehNumero(A.contatos_plataforma) ? inteiro(A.contatos_plataforma) : null, 'conversas na Meta e contatos no Google', contatos.some(ehNumero) ? contatos : null),
+    instrumento('Custo por contato', ehNumero(A.custo_plataforma) ? r2(A.custo_plataforma) : null, 'investido ÷ contatos da plataforma', null),
+    instrumento('Toques no anúncio', ehNumero(A.cliques) ? inteiro(A.cliques) : null, ehNumero(A.impressoes) ? 'em ' + inteiro(A.impressoes) + ' vezes na tela' : null, null),
+    instrumento('Custo por toque', ehNumero(A.custo_por_clique) ? r2(A.custo_por_clique) : null, 'investido ÷ toques', null),
+    instrumento('Marcados na oficina', ehNumero(A.marcados) ? inteiro(A.marcados) : null, 'contatos com origem de anúncio', null)));
+}
+
+function diarioDosAnuncios(dias, fonte, cobertura) {
+  if (!dias.length) return null;
+  const curto = dias.length <= 14;
+  return cartao('Investimento e contatos por dia',
+    'Barras: quanto foi investido. Linha: contatos que a plataforma contou' + (curto ? '.' : ' (média de 7 dias).') + (cobertura ? ' ' + cobertura : ''),
+    [h('p', { class: 'legenda-g' },
+      fonte !== 'google' ? h('span', null, h('i', { class: 'lg lg-meta' }), 'Meta') : null,
+      fonte !== 'meta' ? h('span', null, h('i', { class: 'lg lg-google' }), 'Google') : null,
+      h('span', null, h('i', { class: 'lg lg-linha' }), 'Contatos'),
+      dias.some((d) => !ehNumero(d.gasto)) ? h('span', null, h('i', { class: 'lg lg-sem' }), 'Sem dado') : null),
+    graficoDiario(dias, { fonte, campo: 'contatos_plataforma', palavra: ['contato pela plataforma', 'contatos pela plataforma'], janela: curto ? 1 : 7 })], 'cartao-dia');
+}
+
+const NOME_DA_PLATAFORMA = { meta: 'Meta · Facebook e Instagram', google: 'Google · pesquisa' };
+function ladoALado(plataformas) {
+  const lista = (Array.isArray(plataformas) ? plataformas : []).filter((p) => p && (p.plataforma === 'meta' || p.plataforma === 'google'));
+  if (!lista.length) return null;
+  const total = lista.reduce((s, p) => s + (p.contatos_plataforma || 0), 0);
+  const m = lista.find((p) => p.plataforma === 'meta'), parteMeta = m && lista.length === 2 ? fracao(m.contatos_plataforma || 0, total) : null;
+  const dado = (rotulo, v, forte) => h('div', { class: forte ? 'mg-forte' : null }, h('dt', null, rotulo), h('dd', null, v == null ? 'sem dado' : v));
+  return cartao('Meta × Google', 'O que cada conta diz que trouxe, e quanto custou.',
+    [ehNumero(parteMeta) ? h('div', { class: 'mg-barra', role: 'img', 'aria-label': 'Contatos pela plataforma: Meta ' + porcento(parteMeta) + ', Google ' + porcento(1 - parteMeta) },
+      h('span', { class: 'mg-barra-meta', style: { '--v': parteMeta.toFixed(4) } }, 'Meta ' + porcento(parteMeta)),
+      h('span', { class: 'mg-barra-google' }, 'Google ' + porcento(1 - parteMeta))) : null,
+    h('div', { class: 'mg' + (lista.length === 1 ? ' mg-1' : '') }, lista.map((p) => h('div', { class: 'mg-col mg-' + p.plataforma },
+      h('p', { class: 'mg-nome' }, NOME_DA_PLATAFORMA[p.plataforma]),
+      h('dl', { class: 'mg-dados' },
+        dado('Investido', ehNumero(p.gasto) ? r0(p.gasto) : null),
+        dado(p.plataforma === 'meta' ? 'Conversas' : 'Contatos', ehNumero(p.contatos_plataforma) ? inteiro(p.contatos_plataforma) : null),
+        dado('Custo por contato', ehNumero(p.custo_por_contato_plataforma) ? r2(p.custo_por_contato_plataforma) : null, true),
+        dado('Toques no anúncio', ehNumero(p.cliques) ? inteiro(p.cliques) : null),
+        dado('Marcados na oficina', ehNumero(p.contatos) ? inteiro(p.contatos) : null))))),
+    h('p', { class: 'mg-pe' }, 'A Meta conta conversa iniciada no WhatsApp. O Google conta o que a conta dele registra como contato.')], 'cartao-mg');
+}
+
+function campanhasMelhoresEPiores(ctx, campanhas, coleta) {
+  const { melhores, piores } = campanhasPorCusto(campanhas, 3);
+  if (!melhores.length && !piores.length) return null;
+  const linha = (x, pior) => {
+    const c = x.campanha;
+    const parado = semGastoDesde(c, coleta);
+    return h('li', { class: 'origem' + (pior ? ' origem-sem' : '') },
+      h('p', { class: 'origem-nome' },
+        h('a', { class: 'podio-nome', href: ctx.hrefDaTela('campanhas', { abrir: c.plataforma + ':' + c.chave }) }, c.nome || 'Campanha sem nome'),
+        h('span', { class: 'origem-marca' }, c.plataforma === 'google' ? 'Google' : 'Meta'),
+        c.problema ? h('span', { class: 'origem-marca marca-grave' }, c.problema.id === 'pagamento' ? 'falta pagamento' : c.problema.id === 'analise' ? 'em análise' : 'com problema') : null),
+      h('p', { class: 'origem-n' }, x.sem_contato ? h('b', { class: 'n-sem' }, 'nenhum contato') : [h('b', null, r2(x.custo)), h('span', null, 'cada')]),
+      h('p', { class: 'origem-caminho' }, [r0(x.gasto) + ' investidos', x.sem_contato ? null : inteiro(x.contatos) + (Math.round(x.contatos) === 1 ? ' contato' : ' contatos') + ' pela plataforma', parado].filter(Boolean).join(' · ')));
+  };
+  return cartao('Melhores e piores campanhas', 'Pelo custo de cada contato que a plataforma contou.',
+    [melhores.length ? [h('h3', { class: 'lista-titulo' }, melhores.length === 1 ? 'Contato mais barato' : 'Contato mais barato primeiro'), h('ol', { class: 'origens' }, melhores.map((x) => linha(x, false)))] : null,
+      piores.length ? [h('h3', { class: 'lista-titulo' }, 'Onde o dinheiro rende menos'), h('ol', { class: 'origens' }, piores.map((x) => linha(x, true)))] : null], 'cartao-ranking');
+}
+
+function buscasDoGoogle(ctx, buscas, campanhas) {
+  const B = buscasSemContato(buscas);
+  if (!B) return null;
+  const doGoogle = (Array.isArray(campanhas) ? campanhas : []).filter((c) => c && c.plataforma === 'google' && !c.so_dos_contatos);
+  const maior = Math.max(0.01, ...B.lista.map((x) => x.gasto || 0));
+  const visivel = ehNumero(B.gasto_visivel) && ehNumero(B.gasto_google) && B.gasto_google > 0
+    ? 'O Google mostra só parte das buscas: ' + r0(B.gasto_visivel) + ' dos ' + r0(B.gasto_google) + ' investidos' + (ehNumero(B.parte_visivel) ? ' (' + porcento(B.parte_visivel) + ')' : '') + '.'
+    : null;
+  return cartao('Buscas no Google que gastaram sem trazer contato', 'O que a pessoa digitou, tocou no anúncio e não virou contato pela conta do Google.',
+    [B.n
+      ? h('p', { class: 'perda' }, h('b', null, r2(B.gasto) + ' em ' + inteiro(B.n) + (B.n === 1 ? ' busca' : ' buscas') + ' sem nenhum contato. '), 'Vale ver se alguma não tem a ver com a oficina e tirar da campanha.')
+      : h('p', { class: 'perda' }, h('b', null, 'Nenhuma busca gastou sem trazer contato. '), 'Todas as buscas com gasto neste período trouxeram contato pela conta do Google.'),
+    B.lista.length ? h('ol', { class: 'origens buscas' }, B.lista.map((x) => h('li', { class: 'origem' },
+      h('p', { class: 'origem-nome' }, x.nome),
+      h('span', { class: 'origem-trilho', 'aria-hidden': 'true' }, h('i', { style: { '--v': ((x.gasto || 0) / maior).toFixed(4) } })),
+      h('p', { class: 'origem-n' }, h('b', null, ehNumero(x.gasto) ? r2(x.gasto) : 'sem dado')),
+      h('p', { class: 'origem-caminho' }, ehNumero(x.cliques) ? inteiro(x.cliques) + (x.cliques === 1 ? ' toque no anúncio' : ' toques no anúncio') + ', nenhum contato' : 'nenhum contato')))) : null,
+    h('p', { class: 'origens-pe' },
+      [B.mais ? 'Mais ' + inteiro(B.mais) + (B.mais === 1 ? ' busca' : ' buscas') + ' na campanha. ' : null, visivel].filter(Boolean).join(''),
+      doGoogle.length === 1 ? h('a', { class: 'link-toque', href: ctx.hrefDaTela('campanhas', { abrir: 'google:' + doGoogle[0].chave }) }, 'Ver a campanha', icone('seta', 'icone-seta')) : null)], 'cartao-buscas');
+}
+
+function pintarAnuncios(ctx, c, hoje, A) {
+  const campanhas = Array.isArray(c.campanhas) ? c.campanhas : [];
+  const coleta = (c.estado && c.estado.coleta) || null;
+  const dias = somarDias(campanhas);
+  const O = ctx.fonte ? null : oficina(hoje);
+  const temOficina = Boolean(O && O.contatos);
+  const motivos = temOficina ? porQueNaoFecharam(ctx, O) : null;
+  const emDia = rotuloDaColeta(coleta, { hoje: c.periodo && c.periodo.ate });
+  const ranking = campanhasMelhoresEPiores(ctx, campanhas, coleta), lado = ladoALado(c.plataformas);
+  const H = heroi(c.totais || {}, ctx.fonte);
+  trocar(ctx.miolo,
+    cabeca(ctx, { linha: 'Anúncios → WhatsApp → oficina', titulo: 'Visão geral' }),
+    avisoColeta(ctx, coleta, c.periodo),
+    h('section', { class: 'cartao heroi', 'aria-labelledby': 'tHeroi', on: { pointermove: luz } },
+      h('div', { class: 'heroi-in' },
+        h('p', { class: 'mini', id: 'tHeroi' }, (NOME_DO_PERIODO[ctx.periodo] || 'Período') + (datasDoPeriodo(c.periodo) ? ' · ' + datasDoPeriodo(c.periodo) : '') + (H.nome_da_fonte ? ' · só ' + H.nome_da_fonte : '') + (emDia ? ' · ' + emDia : '')),
+        fraseDoHeroi(A),
+        A.sem_nada ? null : trilha(A),
+        A.sem_nada ? null : contaDosAnuncios(ctx, A)),
+      temOficina ? celularDaOficina(hoje.hoje, c.periodo && c.periodo.ate) : celular(hoje.hoje, c.periodo && c.periodo.ate)),
+    reguaDosAnuncios(A, dias),
+    diarioDosAnuncios(dias, ctx.fonte, coberturaDaColeta(coleta, c.periodo)),
+    lado && ranking ? h('div', { class: 'grade-2' }, lado, ranking) : lado || ranking,
+    buscasDoGoogle(ctx, c.buscas, campanhas),
+    temOficina ? [
+      h('h2', { class: 'divisa' }, 'Na oficina', h('span', null, 'todos os contatos do período, de qualquer origem')),
+      motivos ? h('div', { class: 'grade-2' }, ondeSePerde(O), h('div', { class: 'coluna-d' }, motivos)) : ondeSePerde(O),
+      deOndeVieram(ctx, O)] : null);
+}
+
 /* ------------------------------ sem conta de anúncios (rodada 19) ------------------------------ */
 
 /* Sem conta ligada, a tela responde com o que existe: quantos contatos chegaram (de qualquer origem, pela primeira
@@ -367,17 +506,25 @@ function pintar(ctx, c, todas, hoje, { animar = true } = {}) {
     const O = oficina(hoje);
     if (O.contatos != null) return pintarOficina(ctx, c, hoje, O);
   }
+  // rodada 21: gasto real e a oficina marcou pouca origem (ou nada chegou): vale o que a plataforma conta
+  if (estado.gasto === 'real') {
+    const A = anuncios(c, ctx.fonte);
+    if (A.frase) return pintarAnuncios(ctx, c, hoje, A);
+  }
   const H = heroi(t, ctx.fonte);
   const dias = somarDias(c.campanhas);
   const campanhas = Array.isArray(c.campanhas) ? c.campanhas : [];
   const comparacao = (todas && todas.comparacao) || null;
   const semConversa = !(t.contatos > 0);
+  const coleta = estado.coleta || null;
+  const emDia = rotuloDaColeta(coleta, { hoje: c.periodo && c.periodo.ate });
 
   trocar(ctx.miolo,
     cabeca(ctx, { linha: 'Anúncios → WhatsApp → oficina', titulo: 'Visão geral' }),
+    semConta ? null : avisoColeta(ctx, coleta, c.periodo),
     h('section', { class: 'cartao heroi', 'aria-labelledby': 'tHeroi', on: { pointermove: luz } },
       h('div', { class: 'heroi-in' },
-        h('p', { class: 'mini', id: 'tHeroi' }, (NOME_DO_PERIODO[ctx.periodo] || 'Período') + (datasDoPeriodo(c.periodo) ? ' · ' + datasDoPeriodo(c.periodo) : '') + (H.nome_da_fonte ? ' · só ' + H.nome_da_fonte : '')),
+        h('p', { class: 'mini', id: 'tHeroi' }, (NOME_DO_PERIODO[ctx.periodo] || 'Período') + (datasDoPeriodo(c.periodo) ? ' · ' + datasDoPeriodo(c.periodo) : '') + (H.nome_da_fonte ? ' · só ' + H.nome_da_fonte : '') + (emDia ? ' · ' + emDia : '')),
         fraseDoHeroi(H),
         trilha(H),
         contaDoHeroi(H, semConta)),
@@ -389,6 +536,7 @@ function pintar(ctx, c, todas, hoje, { animar = true } = {}) {
       : [regua(H, dias, semConta),
         diario(dias, ctx.fonte),
         h('div', { class: 'grade-2' }, funilCompleto(t), h('div', { class: 'coluna-d' }, metaGoogle(hoje.origens, comparacao, semConta), melhores(ctx, campanhas, semConta))),
+        semConta ? null : buscasDoGoogle(ctx, c.buscas, campanhas),
         leituraDoPeriodo(ctx, campanhas, ctx.fonte ? null : comparacao, semConta)],
     // rodada 19: o convite para ligar a conta virou uma linha no fim (antes era um cartão grande no meio da tela)
     semConta ? ligarConta(ctx, { compacto: true }) : null);

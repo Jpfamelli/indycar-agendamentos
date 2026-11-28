@@ -3,8 +3,9 @@
    selo de estado, estado vazio e erro de campo.
    ============================================================================ */
 
-import { h, icone, soLeitor } from './dom.js';
+import { h, icone, soLeitor, trocar } from './dom.js';
 import { ehAdmin } from './rotas.js';
+import { avisoDaColeta } from './painel-logica.js';
 
 const ICONE_DO_TOM = { bom: 'certo', atencao: 'alerta', espera: 'relogio', grave: 'alerta', neutro: 'ponto' };
 
@@ -44,6 +45,37 @@ export function ligarConta(ctx, { compacto = false } = {}) {
       h('p', null, 'O que veio pelo WhatsApp e pela oficina já está aqui. Com a conta ligada entram também o quanto foi investido, o custo de cada conversa e de cada cliente, e quanto cada R$ 1 voltou.'),
       botao || h('p', { class: 'suave' }, 'Só o administrador liga a conta. Peça para ele abrir Ajustes.')),
     h('ol', { class: 'ligar-passos' }, passos.map(([t, d], i) => h('li', null, h('span', { class: 'ligar-n', 'aria-hidden': 'true' }, String(i + 1)), h('div', null, h('b', null, t), h('p', null, d))))));
+}
+
+/* Rodada 21: quando os números de anúncio estão velhos, a tela diz até quando valem e oferece buscar na hora.
+   Se o servidor já começou a buscar sozinho (estado.coleta.buscando), a tela lê de novo uma vez, meio minuto depois. */
+let releuEm = 0;
+export function avisoColeta(ctx, coleta, periodo) {
+  const aviso = avisoDaColeta(coleta, { hoje: periodo && periodo.ate });
+  if (!aviso) return null;
+  const texto = h('p', { class: 'coleta-texto' }, aviso.texto);
+  const botao = aviso.pode_buscar ? h('button', { class: 'botao', type: 'button' }, icone('atualizar'), 'Buscar agora') : null;
+  if (botao) {
+    botao.addEventListener('click', async () => {
+      botao.disabled = true;
+      trocar(botao, icone('relogio'), 'Buscando…');
+      try {
+        await ctx.api.gravar('api/coleta/agora', {});
+        ctx.leitor.esquecer('api/');
+        ctx.avisar('Números de anúncio atualizados.');
+        if (ctx.vivo()) ctx.recarregar();
+      } catch (erro) {
+        if (!ctx.vivo()) return;
+        trocar(texto, aviso.texto + ' ' + ((erro && erro.message) || 'Não deu para buscar agora.'));
+        botao.disabled = false;
+        trocar(botao, icone('atualizar'), 'Buscar agora');
+      }
+    });
+  } else if (aviso.buscando && Date.now() - releuEm > 5 * 60000) {
+    releuEm = Date.now();
+    setTimeout(() => { if (ctx.vivo()) { ctx.leitor.esquecer('api/'); ctx.recarregar(); } }, 30000);
+  }
+  return h('section', { class: 'cartao coleta-aviso', role: 'status', 'aria-label': 'Até quando valem os números de anúncio' }, icone(aviso.buscando ? 'relogio' : 'alerta', 'coleta-icone'), texto, botao);
 }
 
 /** Mostra (ou tira) o erro de um campo, ligado a ele para o leitor de tela. */

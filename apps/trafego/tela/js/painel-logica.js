@@ -49,7 +49,7 @@ export function heroi(totais, fonte = '') {
 
 /**
  * Os dias do período, somando a série de cada campanha (GET api/campanhas, campo `serie`):
- * [{ data, meta, google, gasto, contatos }]. Gasto do dia null quando nenhuma campanha sabe o gasto dele.
+ * [{ data, meta, google, gasto, contatos, contatos_plataforma }]. Gasto do dia null quando nenhuma campanha sabe o gasto dele.
  */
 export function somarDias(campanhas) {
   const dias = new Map();
@@ -58,13 +58,15 @@ export function somarDias(campanhas) {
     const plat = c.plataforma === 'google' ? 'google' : c.plataforma === 'meta' ? 'meta' : null;
     for (const d of c.serie) {
       if (!d || !partesDaData(d.data)) continue;
-      if (!dias.has(d.data)) dias.set(d.data, { data: d.data, meta: null, google: null, gasto: null, contatos: 0 });
+      if (!dias.has(d.data)) dias.set(d.data, { data: d.data, meta: null, google: null, gasto: null, contatos: 0, contatos_plataforma: null });
       const dia = dias.get(d.data);
       if (ehNumero(d.gasto)) {
         dia.gasto = arred((dia.gasto || 0) + d.gasto);
         if (plat) dia[plat] = arred((dia[plat] || 0) + d.gasto);
       }
       if (ehNumero(d.contatos)) dia.contatos += d.contatos;
+      // rodada 21: o que a plataforma contou no dia (null enquanto nenhuma campanha tem número daquele dia)
+      if (ehNumero(d.contatos_plataforma)) dia.contatos_plataforma = arred((dia.contatos_plataforma || 0) + d.contatos_plataforma);
     }
   }
   return [...dias.values()].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
@@ -349,4 +351,148 @@ export function fraseDaPerda(perda) {
   if (perda.id === 'visita') return 'De ' + inteiro(perda.de) + (perda.de === 1 ? ' horário marcado, ' : ' horários marcados, ') + n + (um ? ' ainda não veio.' : ' ainda não vieram.');
   if (perda.id === 'servico') return 'De ' + inteiro(perda.de) + (perda.de === 1 ? ' carro que veio, ' : ' carros que vieram, ') + n + (um ? ' ainda não fechou serviço.' : ' ainda não fecharam serviço.');
   return null;
+}
+
+/* ------------------------------ conta de anúncios ligada (rodada 21) ------------------------------ */
+
+/* Com a conta ligada há dois lados para o mesmo anúncio: o que a PLATAFORMA conta (conversas iniciadas na Meta,
+   conversões no Google) e o que a OFICINA marcou como vindo de anúncio. No primeiro mês de conta ligada quase nenhum
+   contato da oficina está marcado: dizer "os anúncios trouxeram 1 conversa" com R$ 400 gastos seria mentira.
+   Aqui só se escolhe o que mostrar e se dá nome; nenhum número é estimado. */
+
+const NOME_DAS_CONTAS = { meta: 'da Meta', google: 'do Google' };
+
+/**
+ * O herói da Visão geral com a conta ligada, de GET api/campanhas (`totais`, `plataformas`).
+ *   gasto, contatos_plataforma, custo_plataforma, cliques, custo_por_clique   o lado da plataforma
+ *   marcados, agendaram, vieram, fecharam, faturado                            o lado da oficina (só contato marcado como anúncio)
+ *   pouco_marcado   a oficina marcou menos da metade do que a plataforma contou: vale a frase da plataforma
+ *   sem_nada        gastou e nem a plataforma nem a oficina contaram contato
+ *   contas          "da Meta e do Google" | "da Meta" | "do Google" (quem tem gasto no período)
+ *   frase / etapas  no formato do herói ({ texto } | { numero, valor, dinheiro }); frase null = vale a frase de heroi()
+ */
+export function anuncios(resposta, fonte = '') {
+  const r = resposta || {};
+  const t = r.totais || {};
+  const n = (v) => (ehNumero(v) ? v : null);
+  const gasto = n(t.gasto), contatosP = n(t.contatos_plataforma), marcados = n(t.contatos), cliques = n(t.cliques);
+  const custoP = n(t.custo_por_contato_plataforma) != null ? t.custo_por_contato_plataforma : (gasto != null && contatosP > 0 ? arred(gasto / contatosP) : null);
+  const comGasto = (Array.isArray(r.plataformas) ? r.plataformas : []).filter((p) => p && ehNumero(p.gasto) && p.gasto > 0).map((p) => p.plataforma);
+  const quais = fonte ? [fonte] : comGasto.length ? comGasto : ['meta', 'google'];
+  const contas = quais.map((p) => NOME_DAS_CONTAS[p]).filter(Boolean).join(' e ') || 'das plataformas';
+  const poucoMarcado = gasto != null && gasto > 0 && contatosP != null && contatosP > 0 && (marcados || 0) < contatosP / 2;
+  const semNada = gasto != null && gasto > 0 && !(contatosP > 0) && !(marcados > 0);
+  const frase = poucoMarcado
+    ? [{ texto: 'Os anúncios custaram ' }, { numero: gasto, valor: gasto, dinheiro: true }, { texto: ' e trouxeram ' }, { numero: contatosP, valor: contatosP },
+      { texto: (Math.round(contatosP) === 1 ? ' contato' : ' contatos') + ' pela conta ' + contas + '. Na oficina, ' }, { numero: marcados || 0, valor: marcados || 0 },
+      { texto: (marcados === 1 ? ' está marcado' : ' estão marcados') + ' como de anúncio.' }]
+    : semNada ? [{ texto: 'Os anúncios custaram ' }, { numero: gasto, valor: gasto, dinheiro: true }, { texto: ' e ainda não trouxeram contato neste período.' }]
+      : null;
+  return {
+    gasto, contatos_plataforma: contatosP, custo_plataforma: custoP, cliques, impressoes: n(t.impressoes),
+    custo_por_clique: n(t.custo_por_clique) != null ? t.custo_por_clique : (gasto != null && cliques > 0 ? arred(gasto / cliques) : null),
+    marcados, agendaram: n(t.agendaram), vieram: n(t.vieram), fecharam: n(t.fecharam), faturado: n(t.faturado),
+    pouco_marcado: poucoMarcado, sem_nada: semNada, contas, frase,
+    etapas: [
+      { id: 'cliques', rotulo: 'Toques no anúncio', valor: cliques },
+      { id: 'plataforma', rotulo: 'Contatos pela conta ' + contas, valor: contatosP, passagem: contatosP != null && cliques != null && contatosP <= cliques ? fracao(contatosP, cliques) : null },
+      { id: 'marcados', rotulo: 'Marcados na oficina', valor: marcados, passagem: contatosP > 0 && marcados != null && marcados <= contatosP ? fracao(marcados, contatosP) : null },
+    ],
+  };
+}
+
+const dataEHora = (iso) => {
+  const t = Date.parse(String(iso || ''));
+  if (!Number.isFinite(t)) return null;
+  const br = new Date(t - 3 * 3600000).toISOString();   // relógio de Brasília
+  return { dia: br.slice(0, 10), ddmm: br.slice(8, 10) + '/' + br.slice(5, 7), hora: br.slice(11, 13) + 'h' + br.slice(14, 16) };
+};
+const ddmm = (data) => (partesDaData(data) ? String(data).slice(8, 10) + '/' + String(data).slice(5, 7) : null);
+
+/**
+ * O aviso da coleta (estado.coleta de GET api/campanhas): até quando os números de anúncio valem.
+ * null quando está em dia ou não há conta ligada. { texto, buscando, pode_buscar, dias: ['18/11', …] }.
+ * `hoje` (AAAA-MM-DD) é o último dia do período: se a última busca foi hoje, o texto diz "hoje".
+ */
+export function avisoDaColeta(coleta, { hoje = null } = {}) {
+  const c = coleta || {};
+  if (!c.ligada || !c.atrasada) return null;
+  const buscando = Boolean(c.buscando);
+  const q = dataEHora(c.ultima);
+  if (!q) return { texto: 'A conta de anúncios está ligada, mas a primeira busca dos números ainda não rodou.' + (buscando ? ' Buscando agora.' : ''), buscando, pode_buscar: !buscando, dias: [] };
+  const quando = q.dia === hoje ? 'hoje às ' + q.hora : q.ddmm + ' às ' + q.hora;
+  const dias = [];
+  if (partesDaData(c.coletado_ate) && partesDaData(hoje)) {
+    for (let t = Date.parse(c.coletado_ate + 'T12:00:00Z') + 86400000; t <= Date.parse(hoje + 'T12:00:00Z') && dias.length < 60; t += 86400000) dias.push(ddmm(new Date(t).toISOString().slice(0, 10)));
+  }
+  const falta = !dias.length ? '' : dias.length === 1 ? ' Falta o dia ' + dias[0] + '.'
+    : dias.length <= 3 ? ' Faltam os dias ' + dias.slice(0, -1).join(', ') + ' e ' + dias[dias.length - 1] + '.'
+      : ' Faltam ' + inteiro(dias.length) + ' dias, de ' + dias[0] + ' a ' + dias[dias.length - 1] + '.';
+  return { texto: 'Os números de anúncio vão até ' + quando + '.' + falta + (buscando ? ' Buscando os de agora.' : ''), buscando, pode_buscar: !buscando, dias };
+}
+
+/** "anúncios até hoje, 10h05" para o topo do herói quando a coleta está em dia; null quando não há o que dizer. */
+export function rotuloDaColeta(coleta, { hoje = null } = {}) {
+  const c = coleta || {};
+  if (!c.ligada || c.atrasada) return null;
+  const q = dataEHora(c.ultima);
+  return q ? 'anúncios até ' + (q.dia === hoje ? 'hoje' : q.ddmm) + ', ' + q.hora : null;
+}
+
+/** "Anúncios com número de 10/11 a 17/11." quando a coleta não cobre o período inteiro; null quando cobre. */
+export function coberturaDaColeta(coleta, periodo) {
+  const c = coleta || {}, p = periodo || {};
+  if (!c.ligada || !partesDaData(c.de) || !partesDaData(c.ate) || !partesDaData(p.de)) return null;
+  if (c.de <= p.de && !(c.dias_sem_coleta > 0)) return null;
+  return 'Anúncios com número de ' + ddmm(c.de) + ' a ' + ddmm(c.ate) + '.';
+}
+
+/**
+ * Campanhas do contato mais barato ao mais caro, pela conta da plataforma (só campanha com gasto).
+ * { melhores, piores }: sem repetição; `piores` começa pela pior. Quem gastou sem contato nenhum é o pior de todos.
+ * Cada item: { campanha, gasto, contatos, custo, sem_contato }.
+ */
+export function campanhasPorCusto(campanhas, quantas = 3) {
+  const lista = (Array.isArray(campanhas) ? campanhas : []).filter((c) => c && ehNumero(c.gasto) && c.gasto > 0);
+  const item = (c) => {
+    const contatos = ehNumero(c.contatos_plataforma) ? c.contatos_plataforma : 0;
+    const custo = ehNumero(c.custo_por_contato_plataforma) ? c.custo_por_contato_plataforma : (contatos > 0 ? arred(c.gasto / contatos) : null);
+    return { campanha: c, gasto: c.gasto, contatos, custo, sem_contato: !(contatos > 0) };
+  };
+  const nome = (a, b) => String(a.campanha.nome || '').localeCompare(String(b.campanha.nome || ''), 'pt-BR');
+  const itens = lista.map(item);
+  const com = itens.filter((x) => !x.sem_contato).sort((a, b) => a.custo - b.custo || b.contatos - a.contatos || nome(a, b));
+  const sem = itens.filter((x) => x.sem_contato).sort((a, b) => a.gasto - b.gasto || nome(a, b));   // quem gastou mais sem contato fica por último (o pior)
+  const ordem = [...com, ...sem];
+  if (ordem.length <= 1) return { melhores: com, piores: sem };
+  const nMelhores = Math.max(com.length ? 1 : 0, Math.min(quantas, com.length, Math.floor(ordem.length / 2)));
+  return { melhores: ordem.slice(0, nMelhores), piores: ordem.slice(nMelhores).slice(-quantas).reverse() };
+}
+
+/** "sem gasto desde 11/11": campanha ativa que parou de gastar há pelo menos três dias da última coleta; null caso contrário. */
+export function semGastoDesde(campanha, coleta) {
+  const c = campanha || {}, ate = coleta && coleta.coletado_ate;
+  if (c.situacao !== 'ativa' || !partesDaData(c.ultimo_gasto) || !partesDaData(ate)) return null;
+  const dias = Math.round((Date.parse(ate + 'T12:00:00Z') - Date.parse(c.ultimo_gasto + 'T12:00:00Z')) / 86400000);
+  return dias >= 3 ? 'sem gasto desde ' + ddmm(c.ultimo_gasto) : null;
+}
+
+/**
+ * O cartão das buscas do Google (`buscas` de GET api/campanhas). null quando não há busca com número.
+ * { n, gasto, lista: [{ nome, gasto, cliques }], mais (quantas ficaram fora da lista), com_contato,
+ *   gasto_visivel, gasto_google, parte_visivel (quanto do gasto o Google mostra em buscas) }
+ */
+export function buscasSemContato(buscas) {
+  const b = buscas || {};
+  const t = b.termos;
+  if (!t || !ehNumero(t.total) || !t.total) return null;
+  const sem = t.sem_contato || {};
+  const lista = (Array.isArray(sem.lista) ? sem.lista : []).filter((x) => x && x.nome).map((x) => ({ nome: x.nome, gasto: ehNumero(x.gasto) ? x.gasto : null, cliques: ehNumero(x.cliques) ? x.cliques : null }));
+  const n = ehNumero(sem.n) ? sem.n : lista.length;
+  return {
+    n, gasto: ehNumero(sem.gasto) ? sem.gasto : null, lista, mais: Math.max(0, n - lista.length),
+    com_contato: t.com_contato && ehNumero(t.com_contato.n) ? t.com_contato.n : null,
+    gasto_visivel: ehNumero(b.gasto_visivel) ? b.gasto_visivel : null, gasto_google: ehNumero(b.gasto_google) ? b.gasto_google : null,
+    parte_visivel: ehNumero(b.parte_visivel) ? b.parte_visivel : null,
+  };
 }

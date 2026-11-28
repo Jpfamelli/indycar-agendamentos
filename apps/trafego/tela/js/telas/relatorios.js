@@ -8,7 +8,7 @@
 
 import { h, icone, trocar } from '../dom.js';
 import { dinheiro, inteiro, porcento, ehNumero, dataLonga } from '../formato.js';
-import { heroi, ordenarCampanhas, radar, linhasDoRelatorio, semContaDe, oficina, fraseDaPerda } from '../painel-logica.js';
+import { heroi, ordenarCampanhas, radar, linhasDoRelatorio, semContaDe, oficina, fraseDaPerda, anuncios, avisoDaColeta } from '../painel-logica.js';
 import * as Estados from './estados.js';
 import { cabeca, datasDoPeriodo } from './cabeca.js';
 
@@ -68,6 +68,9 @@ function folha(ctx, c, hoje) {
   const grande = (rotulo, valor) => h('div', null, h('dt', null, rotulo), h('dd', null, valor));
   const O = semConta && !ctx.fonte ? oficina(hoje) : null;
   if (O && O.contatos != null) return folhaDaOficina(c, O, { campanhas, fazer, quando, grande });
+  // rodada 21: conta ligada e pouca origem marcada na oficina: a folha conta o que a plataforma diz e o que a oficina viu
+  const A = c.estado && c.estado.gasto === 'real' ? anuncios(c, ctx.fonte) : null;
+  if (A && A.frase) return folhaDosAnuncios(ctx, c, hoje, A, { fazer, quando, grande });
   return h('article', { class: 'cartao folha', 'aria-labelledby': 'tFolha' },
     h('header', { class: 'folha-cab' },
       h('img', { src: '../casa/logo.png', alt: '', width: '40', height: '40' }),
@@ -96,6 +99,44 @@ function folha(ctx, c, hoje) {
     fazer.length ? h('section', { class: 'folha-parte' }, h('h3', null, 'O que fazer agora'),
       h('ol', { class: 'folha-fazer' }, fazer.map((a) => h('li', null, h('b', null, a.titulo + (a.porque ? ':' : '')), a.porque ? ' ' + a.porque : '')))) : null,
     h('p', { class: 'folha-pe' }, semConta ? 'IndyCar Tráfego · conversas e clientes que vieram dos anúncios. O gasto entra quando a conta de anúncios for ligada.' : 'IndyCar Tráfego · números do anúncio (Meta e Google) juntos com o que aconteceu na oficina.'));
+}
+
+/** Rodada 21: conta ligada de verdade. Os números da plataforma (gasto, contatos, custo) e, embaixo, a oficina inteira. */
+function folhaDosAnuncios(ctx, c, hoje, A, { fazer, quando, grande }) {
+  const d2 = (v) => (ehNumero(v) ? dinheiro(v, { centavos: true }) : 'sem dado');
+  const num = (v) => (ehNumero(v) ? inteiro(v) : 'sem dado');
+  const plataformas = (Array.isArray(c.plataformas) ? c.plataformas : []).filter((p) => p && ehNumero(p.gasto));
+  const campanhas = (Array.isArray(c.campanhas) ? c.campanhas : []).filter((x) => x && ehNumero(x.gasto)).slice().sort((a, b) => b.gasto - a.gasto).slice(0, 6);
+  const O = ctx.fonte ? null : oficina(hoje);
+  const coleta = c.estado && c.estado.coleta;
+  const ate = avisoDaColeta(coleta, { hoje: c.periodo && c.periodo.ate });
+  return h('article', { class: 'cartao folha', 'aria-labelledby': 'tFolha' },
+    h('header', { class: 'folha-cab' },
+      h('img', { src: '../casa/logo.png', alt: '', width: '40', height: '40' }),
+      h('div', null, h('p', { class: 'mini' }, 'IndyCar · Relatório de tráfego'), h('h2', { id: 'tFolha' }, 'Os anúncios nos ' + quando)),
+      h('p', { class: 'folha-data' }, c.periodo && c.periodo.ate ? 'até ' + dataLonga(c.periodo.ate) : '')),
+    h('p', { class: 'folha-frase' }, A.frase.map((p) => (p.numero != null ? h('b', null, p.dinheiro ? r0(p.valor) : inteiro(p.valor)) : p.texto))),
+    ate ? h('p', { class: 'folha-nota' }, ate.texto.replace(' Buscando os de agora.', '')) : null,
+    h('dl', { class: 'folha-grandes' },
+      grande('Investido', r0(A.gasto) || 'sem dado'), grande('Contatos pela plataforma', num(A.contatos_plataforma)),
+      grande('Custo por contato', d2(A.custo_plataforma)), grande('Marcados na oficina', num(A.marcados))),
+    plataformas.length ? h('section', { class: 'folha-parte' }, h('h3', null, 'Meta × Google'),
+      h('div', { class: 'tabela-rola' }, h('table', { class: 'tabela' },
+        h('thead', null, h('tr', null, ['', 'Investido', 'Contatos pela plataforma', 'Custo por contato', 'Marcados na oficina'].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, plataformas.map((p) => h('tr', null, h('th', { scope: 'row' }, p.plataforma === 'meta' ? 'Meta' : 'Google'),
+          h('td', null, r0(p.gasto)), h('td', null, num(p.contatos_plataforma)), h('td', null, d2(p.custo_por_contato_plataforma)), h('td', null, num(p.contatos)))))))) : null,
+    campanhas.length ? h('section', { class: 'folha-parte' }, h('h3', null, 'Campanhas'),
+      h('div', { class: 'tabela-rola' }, h('table', { class: 'tabela' },
+        h('thead', null, h('tr', null, ['Campanha', 'Gasto', 'Contatos pela plataforma', 'Custo por contato'].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, campanhas.map((x) => h('tr', null, h('th', { scope: 'row' }, x.nome || 'Campanha'),
+          h('td', null, r0(x.gasto)), h('td', null, num(x.contatos_plataforma)), h('td', null, x.contatos_plataforma > 0 ? d2(x.custo_por_contato_plataforma) : 'nenhum contato'))))))) : null,
+    O && O.contatos ? h('section', { class: 'folha-parte' }, h('h3', null, 'Na oficina, todos os contatos'),
+      h('ol', { class: 'folha-funil' }, [['Contatos', O.contatos, null], ['Marcaram horário', O.agendaram, O.contatos], ['Vieram na oficina', O.vieram, O.agendaram], ['Fecharam serviço', O.fecharam, O.vieram]]
+        .map(([rotulo, v, de]) => h('li', null, h('b', null, num(v)), h('span', null, rotulo), ehNumero(v) && ehNumero(de) && de > 0 && v <= de ? h('small', null, porcento(v / de)) : null))),
+      h('p', { class: 'folha-nota' }, 'De qualquer origem. Para saber quantos vieram de anúncio, falta marcar a origem de cada contato.')) : null,
+    fazer.length ? h('section', { class: 'folha-parte' }, h('h3', null, 'O que fazer agora'),
+      h('ol', { class: 'folha-fazer' }, fazer.map((a) => h('li', null, h('b', null, a.titulo + (a.porque ? ':' : '')), a.porque ? ' ' + a.porque : '')))) : null,
+    h('p', { class: 'folha-pe' }, 'IndyCar Tráfego · gasto e contatos pela conta ' + A.contas + '; a oficina pelo que foi registrado no sistema.'));
 }
 
 /** Rodada 19: sem conta de anúncios, a folha conta o que existe: todos os contatos, de onde vieram e onde se perde. */

@@ -1004,3 +1004,44 @@ body {
 .motivos b { min-width: 2ch; text-align: right; font: 700 20px/1 var(--ic-titulo); color: var(--ic-forte); font-variant-numeric: tabular-nums; }
 .motivo-nome { color: var(--ic-texto); overflow-wrap: anywhere; }
 .folha-nota { margin: 10px 0 0; font-size: 14px; color: var(--ic-texto); }
+
+/* ------------------------------ rodada 21: conta de anúncios ligada de verdade ------------------------------ */
+/* Até quando valem os números de anúncio (coleta atrasada), com o botão de buscar. */
+.coleta-aviso { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 14px; padding: 14px 18px; }
+.coleta-aviso .coleta-icone { width: 22px; height: 22px; color: var(--pn-vermelho-texto); }
+.coleta-texto { margin: 0; color: var(--ic-texto); }
+.coleta-aviso .botao { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
+@media (min-width: 720px) {
+  .coleta-aviso { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .coleta-aviso .botao { grid-column: auto; }
+}
+/* Dia que a coleta ainda não alcançou: coluna riscada, sem barra. */
+.gd-col.gd-sem { background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--ic-apagado) 26%, transparent) 5px 6px); }
+.lg-sem { background: repeating-linear-gradient(-45deg, transparent 0 3px, var(--ic-apagado) 3px 4px); border: 1px solid var(--pn-borda); }
+/* Meta × Google pela conta de cada plataforma. */
+.mg-1 { grid-template-columns: minmax(0, 1fr); }
+.mg-pe { margin: 14px 0 0; font-size: 13px; color: var(--ic-apagado); }
+/* Listas dentro de um cartão (melhores e piores campanhas, buscas). */
+.lista-titulo { margin: 0 0 4px; font: 600 12px/1.3 var(--ic-texto-f); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ic-apagado); }
+.origens + .lista-titulo { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--pn-borda); }
+.cartao-ranking .origem { grid-template-columns: minmax(0, 1fr) auto; }
+@media (min-width: 62em) {
+  .cartao-ranking .origem { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; }
+  .cartao-ranking .origem-nome { grid-column: 1; grid-row: 1; }
+  .cartao-ranking .origem-n { grid-column: 2; grid-row: 1; }
+  .cartao-ranking .origem-caminho { grid-column: 1 / -1; grid-row: 2; }
+}
+.cartao-ranking .origem-nome .podio-nome { min-height: 44px; }
+.origem-n .n-sem { font: 600 15px/1.2 var(--ic-texto-f); color: var(--pn-vermelho-texto); }
+.marca-grave { border-color: var(--pn-vermelho); color: var(--pn-vermelho-texto); }
+.buscas .origem-nome { font-weight: 600; }
+.cartao-buscas .perda { margin-bottom: 8px; }
+/* "Na oficina": o que aconteceu com todos os contatos, separado do que a plataforma conta. */
+.divisa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: clamp(10px, 2vw, 22px) 0 0; font: 700 clamp(26px, 3vw, 34px)/1 var(--ic-titulo); letter-spacing: 0.02em; text-transform: uppercase; color: var(--ic-forte); }
+.divisa span { font: 500 15px/1.3 var(--ic-texto-f); letter-spacing: 0; text-transform: none; color: var(--ic-apagado); }
+/* Campanhas: travada na plataforma e busca que gastou sem contato. */
+.chip-grave { background: color-mix(in srgb, var(--pn-vermelho) 20%, transparent); color: var(--pn-vermelho-texto); }
+.camp-problema { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--pn-vermelho) 12%, transparent); color: var(--ic-forte); font-size: 14px; }
+.camp-problema svg { flex: none; color: var(--pn-vermelho-texto); }
+.anuncios li.busca-seca b { color: var(--pn-vermelho-texto); }
+.heroi-conta-apoio .link-toque { min-height: 44px; }
