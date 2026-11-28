@@ -31,7 +31,7 @@ test('coleta parada: ligada, sem erro, mas a última coleta tem mais de um dia e
   const r = C.situacaoDaPlataforma('meta', linha({ ultimo_sync_em: '2026-11-16T10:00:00Z' }), { agora: AGORA });
   assert.equal(r.situacao, 'ok');
   assert.equal(r.parada, true);
-  assert.equal(r.aviso, 'A última coleta da Meta foi em 16/11. Ela deveria rodar todo dia.');
+  assert.equal(r.aviso, 'A última coleta da Meta foi em 16/11. Ela deveria rodar de hora em hora.');
 });
 
 test('erro da plataforma vira aviso de gente, sem o texto técnico e sem pedaço de chave', () => {

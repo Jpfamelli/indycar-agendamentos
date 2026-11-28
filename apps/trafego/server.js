@@ -821,7 +821,8 @@ async function atender(req, res) {
     /* --- cron externo: autentica por token, não por login --- */
     if (caminho.startsWith('/api/cron/')) {
       exigirCron(q, req);
-      if (caminho === '/api/cron/sync')    return json(res, 200, await coletor.sincronizar({ dias: 7 }));
+      // rodada 21: a primeira coleta depois de subir busca 30 dias; ?dias=1..90 força a janela
+      if (caminho === '/api/cron/sync')    return json(res, 200, await coletor.sincronizarRotina({ dias: Math.min(90, Math.max(0, parseInt(q.get('dias'), 10) || 0)) || undefined }));
       if (caminho === '/api/cron/radar')     return json(res, 200, await radar.rodar({ enviar: true }));
       if (caminho === '/api/cron/relatorio') return json(res, 200, resumoDoRelatorio(await relatorio.gerarEEnviar({ enviar: true })));
       if (caminho === '/api/cron/ciclo')     return json(res, 200, await require('./ciclo').avisarGestores({ hojeISO: hojeBR() }));

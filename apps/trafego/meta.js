@@ -337,7 +337,18 @@ async function coletar(cred, { de, ate, niveis = ['campanha', 'conjunto', 'anunc
   if (cat) aplicarCatalogo(linhas, cat);
   let token = null;
   try { token = await sobreOToken(cred, { ...oo, versao: estado.versao }); } catch (e) { avisos.push(`validade do acesso: ${e.message}`); }
-  return { linhas, termos: [], avisos, token, versao: estado.versao || null };
+  // rodada 21: moeda, fuso e situação da conta (pagamento pendente, desativada). É extra: se falhar, os números entram.
+  let conta = null;
+  try { conta = await sobreAConta(cred, { ...oo, versao: estado.versao || oo.versao }); } catch (e) { avisos.push(`situação da conta: ${e.message}`); }
+  return { linhas, termos: [], avisos, token, conta, versao: estado.versao || null };
+}
+
+/** Nome, moeda, fuso e situação da conta de anúncios ({ nome, moeda, fuso, status }). */
+async function sobreAConta(cred, o = {}) {
+  const { conta, token } = credDe(cred);
+  const oo = opcoes(cred, { ...o, estado: o.estado || {} });
+  const r = await comVersao(oo, v => pedir(`${baseDe(oo)}/${v}/act_${conta}?${new URLSearchParams({ fields: 'name,account_status,currency,timezone_name' })}`, token, oo));
+  return { nome: r.name || null, moeda: r.currency || null, status: r.account_status ?? null, fuso: r.timezone_name || null };
 }
 
 /** Confere se o acesso responde, sem puxar dados. Usado pelo botão "Testar". */
@@ -370,6 +381,6 @@ const SITUACOES = Object.freeze({
 
 module.exports = {
   VERSOES_META, ACAO_CONVERSA, ACOES_CONVERSAO, OBJETIVOS, SITUACOES, ESPERAS_MS,
-  buscar, catalogo, aplicarCatalogo, sobreOToken, coletar, testar,
+  buscar, catalogo, aplicarCatalogo, sobreOToken, sobreAConta, coletar, testar,
   conversoesDe, somarAcoes, provaDoSegredo, lerUso, pausaPeloUso, versaoIndisponivel, proximaPagina, erroMeta,
 };

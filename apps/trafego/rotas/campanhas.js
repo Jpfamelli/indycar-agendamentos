@@ -16,10 +16,19 @@ const Campanhas = require('../motor/campanhas');
 const { comLeitura } = require('../motor/rota');
 
 module.exports = (ctx) => {
-  ctx.rota('GET', '/api/campanhas', comLeitura(ctx, ({ q, pedido }) => Campanhas.responderLista({ q, pedido })));
+  /* Rodada 21: quem abre a lista com a coleta atrasada (mais de 3 h) dispara a busca em segundo plano, se o servidor
+     deixar (coletor.aberturaLigada). A resposta sai na hora com o que há e diz estado.coleta.buscando: true. */
+  ctx.rota('GET', '/api/campanhas', comLeitura(ctx, async ({ q, pedido }) => {
+    const r = await Campanhas.responderLista({ q, pedido });
+    const coleta = r && r.estado && r.estado.coleta;
+    if (!coleta || !module.exports.dependencias.coletor.buscarSeAtrasada(coleta)) return r;
+    return { ...r, estado: { ...r.estado, coleta: { ...coleta, buscando: true } } };
+  }));
   ctx.rota('GET', /^\/api\/campanhas\/([a-z]+)\/([^/]+)$/, comLeitura(ctx, async ({ q, pedido, m }) => {
     const r = await Campanhas.responderDetalhe({ plataforma: m[1], chave: m[2], q, pedido });
     if (!r) throw new ctx.ErroHttp(404, 'Essa campanha não aparece neste período.', { codigo: 'sem_campanha' });
     return r;
   }));
 };
+/* Trocável nos testes. */
+module.exports.dependencias = { get coletor() { return require('../coletor'); } };

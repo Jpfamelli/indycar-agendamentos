@@ -291,7 +291,14 @@ async function coletar(cred, { de, ate, niveis = ['campanha', 'conjunto', 'anunc
   const avisos = [];
   let lista = [];
   try { lista = await termos(cred, de, ate, oo); } catch (e) { avisos.push(`palavras e termos: ${e.message}`); }
-  return { linhas, termos: lista, avisos, token: null, versao: estado.versao || null };
+  // rodada 21: moeda, fuso e situação da conta. É extra: se falhar, os números entram.
+  let conta = null;
+  try {
+    const r = await consultar(cred, 'SELECT customer.id, customer.currency_code, customer.time_zone, customer.status FROM customer LIMIT 1', oo);
+    const c = r[0]?.customer || {};
+    conta = { moeda: c.currencyCode || null, fuso: c.timeZone || null, status: c.status || null };
+  } catch (e) { avisos.push(`situação da conta: ${e.message}`); }
+  return { linhas, termos: lista, avisos, token: null, conta, versao: estado.versao || null };
 }
 
 /** Consulta mínima só para validar o acesso. */

@@ -251,6 +251,12 @@ function oQueFazer({ agora, conexoes = null, alertas = [], itens = [], esperando
       por(4, { id: `conexao_${pl}`, gravidade: 'alta', origem: 'conexao', titulo: `A coleta ${de} parou`, porque: c.aviso, acao: { rotulo: 'Ver conexões', ir: verConexoes } });
     } else if (c.situacao === 'ok' && c.parada) {
       por(4, { id: `conexao_${pl}`, gravidade: 'alta', origem: 'conexao', titulo: `A coleta ${de} está atrasada`, porque: c.aviso, acao: { rotulo: 'Ver conexões', ir: verConexoes } });
+    } else if (c.situacao === 'ok' && c.conta && c.aviso) {
+      // rodada 21: pagamento pendente, conta desativada, moeda que não é real ou fuso diferente do da oficina
+      const grave = !!c.conta.problema;
+      por(4, { id: `conta_${pl}`, gravidade: grave ? 'alta' : 'media', origem: 'conexao',
+        titulo: grave ? (c.conta.problema === 'pagamento' ? `A conta ${de} está com pagamento pendente` : `A conta ${de} não está rodando anúncio`) : (c.conta.moeda ? `A conta ${de} não cobra em reais` : `A conta ${de} usa outro fuso`),
+        porque: c.aviso, acao: { rotulo: 'Ver conexões', ir: verConexoes } });
     }
   }
 

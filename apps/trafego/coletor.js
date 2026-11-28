@@ -166,7 +166,9 @@ async function rodar({ dias = 7, plataformas = ['meta', 'google'], niveis = NIVE
         relato.plataformas[canal].acesso_expira_em = r.token.expira_em;
         if (r.token.valido && (cred.meta_token_expira_em || null) !== (r.token.expira_em || null)) patch.meta_token_expira_em = r.token.expira_em || null;
       }
-      patch.ultimo_sync_status = `ok — ${g.gravadas} linhas${t.gravadas ? ` · ${t.gravadas} termos` : ''}${avisos.length ? ` · ${avisos.length} aviso${avisos.length > 1 ? 's' : ''}` : ''}`;
+      const marcas = marcasDaConta(r.conta);
+      if (r.conta) relato.plataformas[canal].conta = { moeda: r.conta.moeda || null, fuso: r.conta.fuso || null, problema: (marcas.find(m => m.startsWith('conta: ')) || '').slice(7) || null };
+      patch.ultimo_sync_status = `ok — ${g.gravadas} linhas${t.gravadas ? ` · ${t.gravadas} termos` : ''}${avisos.length ? ` · ${avisos.length} aviso${avisos.length > 1 ? 's' : ''}` : ''}${marcas.map(m => ` · ${m}`).join('')}`;
     } catch (e) {
       // Uma plataforma quebrada não derruba a outra.
       const tecnico = conexoes.semSegredo(e.message);
@@ -199,6 +201,67 @@ async function rodar({ dias = 7, plataformas = ['meta', 'google'], niveis = NIVE
   ultima = relato;
   ultimaPorOrigem[origem] = relato;
   return relato;
+}
+
+/* ---------------- rodada 21: a rotina e a busca ao abrir ---------------- */
+
+const DIAS_DA_PRIMEIRA = 30;
+let rotinaJaRodou = false;
+/**
+ * A coleta das rotinas (/api/cron/sync e a busca ao abrir). A primeira depois de o servidor subir busca 30 dias:
+ * preenche o histórico de quem acabou de ligar a conta e tapa o buraco de dias em que a coleta ficou parada.
+ * As seguintes buscam 7. `dias` pedido vence. Depois de gravar, as leituras guardadas são esquecidas.
+ */
+function sincronizarRotina(opcoes = {}) {
+  const pedido = parseInt(opcoes.dias, 10);
+  const dias = pedido > 0 ? pedido : (rotinaJaRodou ? 7 : DIAS_DA_PRIMEIRA);
+  return sincronizar({ ...opcoes, dias }).then(r => {
+    if (r && !(r.erros || []).length && dias >= DIAS_DA_PRIMEIRA) rotinaJaRodou = true;
+    try { require('./motor/fonte').esquecerLeituras(); } catch { /* sem a memória das leituras não há o que esquecer */ }
+    return r;
+  });
+}
+
+const ABERTURA_ESPERA_MS = 30 * 60_000;
+let ultimaAbertura = 0;
+/** A busca ao abrir só existe no servidor de verdade (o Render define RENDER) ou com TRAFEGO_COLETA_AO_ABRIR=1; "0" desliga. */
+function aberturaLigada(env = process.env) {
+  if (env.TRAFEGO_COLETA_AO_ABRIR === '0') return false;
+  return env.TRAFEGO_COLETA_AO_ABRIR === '1' || !!env.RENDER;
+}
+/**
+ * Alguém abriu a tela e a coleta está atrasada (estado.coleta de /api/campanhas): busca em segundo plano, no máximo
+ * uma tentativa a cada 30 minutos. É a rede de segurança para quando a rotina de hora em hora não roda.
+ * Devolve true quando começou agora ou já havia uma coleta rodando.
+ */
+function buscarSeAtrasada(coleta, { agora = Date.now(), env = process.env, buscar = sincronizarRotina } = {}) {
+  if (!coleta || !coleta.ligada || !coleta.atrasada || !aberturaLigada(env)) return false;
+  if (emAndamento) return true;
+  if (agora - ultimaAbertura < ABERTURA_ESPERA_MS) return false;
+  ultimaAbertura = agora;
+  Promise.resolve().then(() => buscar({ origem: 'abertura' })).catch(e => console.warn('coleta ao abrir:', e && e.message));
+  return true;
+}
+/** Só para teste. */
+function zerarRotina() { rotinaJaRodou = false; ultimaAbertura = 0; }
+
+/* A situação da conta na plataforma vai junto no texto da última coleta (sem coluna nova no banco):
+   "ok — 24 linhas · conta: pagamento · moeda: USD · fuso: America/New_York". Quem lê é motor/conexoes-estado.js. */
+const FUSOS_DE_BRASILIA = new Set(['America/Sao_Paulo', 'America/Bahia', 'America/Fortaleza', 'America/Recife', 'America/Belem', 'America/Maceio', 'America/Araguaina', 'America/Santarem', 'Brazil/East']);
+function marcasDaConta(conta) {
+  if (!conta) return [];
+  const marcas = [];
+  const st = conta.status;
+  const problema = st == null ? null
+    : typeof st === 'number' || /^\d+$/.test(String(st))
+      ? ({ 3: 'pagamento', 8: 'pagamento', 9: 'pagamento', 2: 'desativada', 100: 'desativada', 101: 'desativada', 7: 'analise' })[Number(st)] || null
+      : ({ SUSPENDED: 'suspensa', CANCELED: 'encerrada', CANCELLED: 'encerrada', CLOSED: 'encerrada' })[String(st).toUpperCase()] || null;
+  if (problema) marcas.push(`conta: ${problema}`);
+  const moeda = String(conta.moeda || '').toUpperCase();
+  if (/^[A-Z]{3}$/.test(moeda) && moeda !== 'BRL') marcas.push(`moeda: ${moeda}`);
+  const fuso = String(conta.fuso || '');
+  if (/^[A-Za-z_]+\/[A-Za-z_\/+-]+$/.test(fuso) && !FUSOS_DE_BRASILIA.has(fuso)) marcas.push(`fuso: ${fuso.slice(0, 40)}`);
+  return marcas;
 }
 
 /** Situação para a tela: se está rodando, a última coleta e cada conta (sem segredo nenhum). */
@@ -483,7 +546,8 @@ async function popularDemo(dias = 45, { sb = db.sb } = {}) {
 }
 
 module.exports = {
-  sincronizar, situacao, testarConexoes, ligarCliques, popularDemo, miniatura, enderecoMiniatura, urlPermitida, situacaoMiniaturas,
+  sincronizar, sincronizarRotina, buscarSeAtrasada, aberturaLigada, zerarRotina, marcasDaConta, DIAS_DA_PRIMEIRA, ABERTURA_ESPERA_MS,
+  situacao, testarConexoes, ligarCliques, popularDemo, miniatura, enderecoMiniatura, urlPermitida, situacaoMiniaturas,
   gravarMetricas, gravarTermos, apagarDemo, semRepetidas, hojeBR, somarDias,
   NIVEIS, COLUNAS_NOVAS, HOSTS_MINIATURA,
   get ultima() { return ultima; },

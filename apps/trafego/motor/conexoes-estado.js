@@ -54,6 +54,28 @@ function avisoDoErro(canal, status) {
   return `A última coleta ${n.da} deu erro. Confira a ligação em Ajustes.`;
 }
 
+/* Rodada 21: a coleta deixa no texto da última busca a situação da conta ("· conta: pagamento · moeda: USD · fuso: …"). */
+const PROBLEMA_DA_CONTA = Object.freeze({
+  pagamento: n => `A conta de anúncios ${n.da} está com pagamento pendente: os anúncios podem estar parados. Resolva a forma de pagamento na plataforma.`,
+  desativada: n => `A conta de anúncios ${n.da} está desativada na plataforma: os anúncios não rodam.`,
+  analise: n => `A conta de anúncios ${n.da} está em análise na plataforma: os anúncios podem não rodar.`,
+  suspensa: n => `A conta de anúncios ${n.da} está suspensa (pagamento ou regra da plataforma): os anúncios não rodam.`,
+  encerrada: n => `A conta de anúncios ${n.da} foi encerrada na plataforma.`,
+});
+/** { problema, moeda, fuso, aviso } lidos do texto da última coleta; null quando não há nada a dizer. */
+function contaDoStatus(canal, status) {
+  const t = String(status || '');
+  if (!/^ok/i.test(t)) return null;
+  const pega = re => { const m = re.exec(t); return m ? m[1] : null; };
+  const problema = pega(/·\s*conta:\s*([a-z]+)/i), moeda = pega(/·\s*moeda:\s*([A-Z]{3})\b/), fuso = pega(/·\s*fuso:\s*([A-Za-z_\/+-]+)/);
+  if (!problema && !moeda && !fuso) return null;
+  const n = nomeDe(canal);
+  const aviso = problema && PROBLEMA_DA_CONTA[problema] ? PROBLEMA_DA_CONTA[problema](n)
+    : moeda ? `A conta ${n.da} cobra em ${moeda}, não em reais: os valores dela aparecem sem conversão.`
+      : `A conta ${n.da} usa outro fuso (${fuso}): o dia do anúncio fecha em hora diferente do dia da oficina.`;
+  return { problema: problema && PROBLEMA_DA_CONTA[problema] ? problema : null, moeda, fuso, aviso };
+}
+
 /**
  * Situação de uma plataforma de anúncio. `linha` = { canal, ativo, tem_token, ultimo_sync_em, ultimo_sync_status, token_expira_em }
  * (sem segredo). `parada` (campo a mais) = a coleta não está acontecendo.
@@ -72,6 +94,8 @@ function situacaoDaPlataforma(canal, linha, { agora = Date.now() } = {}) {
     return { ligado: false, situacao: 'erro', ultima_coleta: null, parada: true, aviso: avisoDoErro(canal, linha.ultimo_sync_status) };
   }
   const ultima = instante(linha.ultimo_sync_em) != null ? linha.ultimo_sync_em : null;
+  const conta = contaDoStatus(canal, linha.ultimo_sync_status);
+  if (conta && conta.problema) return { ligado: true, situacao: 'ok', ultima_coleta: ultima, aviso: conta.aviso, parada: false, conta };
   if (vence != null) {
     const dias = P.contarDias(P.hojeBR(agora), P.diaBR(linha.token_expira_em)) - 1;
     if (dias <= DIAS_AVISO_VENCIMENTO) {
@@ -83,9 +107,9 @@ function situacaoDaPlataforma(canal, linha, { agora = Date.now() } = {}) {
   if (!ultima) return { ligado: true, situacao: 'ok', ultima_coleta: null, aviso: 'Ligada. A primeira coleta ainda não rodou.', parada: false };
   if (agora - instante(ultima) > COLETA_PARADA_H * HORA) {
     return { ligado: true, situacao: 'ok', ultima_coleta: ultima, parada: true,
-      aviso: `A última coleta ${n.da} foi em ${P.ddmm(P.diaBR(ultima))}. Ela deveria rodar todo dia.` };
+      aviso: `A última coleta ${n.da} foi em ${P.ddmm(P.diaBR(ultima))}. Ela deveria rodar de hora em hora.`, ...(conta ? { conta } : {}) };
   }
-  return { ligado: true, situacao: 'ok', ultima_coleta: ultima, aviso: null, parada: false };
+  return { ligado: true, situacao: 'ok', ultima_coleta: ultima, aviso: conta ? conta.aviso : null, parada: false, ...(conta ? { conta } : {}) };
 }
 
 /* ---------- site ---------- */
@@ -178,5 +202,5 @@ function passosDeConexao(conexoes, { orcamento = null } = {}) {
 
 module.exports = {
   COLETA_PARADA_H, DIAS_AVISO_VENCIMENTO, SEM_NOTICIA_H,
-  situacaoDaPlataforma, situacaoDoSite, situacaoDoWhatsapp, montarConexoes, passosDeConexao, avisoDoErro,
+  contaDoStatus, situacaoDaPlataforma, situacaoDoSite, situacaoDoWhatsapp, montarConexoes, passosDeConexao, avisoDoErro,
 };

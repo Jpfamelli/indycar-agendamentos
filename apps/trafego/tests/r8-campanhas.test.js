@@ -133,8 +133,8 @@ test('detalhe: conjuntos e anúncios; números da oficina null quando o contato 
   const google = await D.calado(() => C.responderDetalhe({ plataforma: 'google', chave: 'g1', fonte }));
   limpo(google);
   assert.equal(google.estado.termos, 'ok');
-  assert.deepEqual(google.palavras, [{ palavra: 'freio taubate', correspondencia: 'frase', gasto: 50, cliques: 15, contatos: 1, fecharam: 1, faturado: 800 }]);
-  assert.deepEqual(google.termos, [{ termo: 'troca de pastilha taubate', cliques: 7, gasto: 21 }]);
+  assert.deepEqual(google.palavras, [{ palavra: 'freio taubate', correspondencia: 'frase', gasto: 50, cliques: 15, contatos: 1, fecharam: 1, faturado: 800, contatos_plataforma: 0 }]);   // rodada 21: o que o Google contou vem junto
+  assert.deepEqual(google.termos, [{ termo: 'troca de pastilha taubate', cliques: 7, gasto: 21, contatos_plataforma: 0 }]);
 
   assert.equal(await D.calado(() => C.responderDetalhe({ plataforma: 'meta', chave: 'nao-existe', fonte })), null);
   assert.throws(() => C.responderDetalhe({ plataforma: 'tiktok', chave: '1', fonte }), e => e.status === 400);
