@@ -11,6 +11,9 @@
   const $ = (s) => document.querySelector(s);
   const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+  /* rodada 21: enquanto o painel troca "conversa aberta" por "ainda não tem conversa", o fechamento da conversa
+     anterior não é notícia para o app de fora (ele fecharia o painel achando que a pessoa fechou a conversa) */
+  let calado = false;
   /** Painel do funil sem conversa para o telefone: diz isso e oferece começar. Devolve false fora do painel. */
   function semConversa(digitos, nome) {
     if (!A.painel) return false;
@@ -18,7 +21,7 @@
     if (!el) return false;
     const quem = String(nome || '').trim().slice(0, 60);
     $('#r20SemConversaTxt').textContent = `${quem || 'O número ' + telefoneBonito(digitos)} ainda não tem conversa no WhatsApp da oficina.`;
-    if (typeof fecharConversa === 'function') fecharConversa();   // o painel estava em outra conversa: ela sai da tela
+    if (typeof fecharConversa === 'function') { calado = true; try { fecharConversa(); } finally { calado = false; } }   // o painel estava em outra conversa: ela sai da tela
     el.hidden = false;
     el.dataset.tel = digitos;
     A.avisarPai('indycar:atd-conversa', { conversa: null, telefone: digitos, nome: quem || null, semConversa: true });
@@ -36,6 +39,7 @@
   /* ---------- 1) conversa aberta e não lidas vão para o app de fora ---------- */
   window.addEventListener('indycar:conversa', (e) => {
     const d = e.detail || {};
+    if (calado) return;
     if (d.conversaId) { const v = $('#r20SemConversa'); if (v) v.hidden = true; }
     A.avisarPai('indycar:atd-conversa', { conversa: d.conversaId || null, cliente: d.clienteId || null, telefone: d.telefone || null, nome: d.nome || null });
   });

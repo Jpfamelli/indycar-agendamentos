@@ -205,3 +205,16 @@ test('servidor de mentira: nenhuma expressão regular sem a barra ("/D/g", "d{10
   assert.ok(!/\(\?=d\{/.test(mock));
   assert.match(mock, /replace\(\/\\D\/g, ''\)\.replace\(\/\^55\(\?=\\d\{10,11\}\$\)\//);
 });
+
+/* ---------------- 6) acabamento do painel ---------------- */
+test('painel: o nome e o telefone não se repetem (o topo do app de fora já mostra) e "próxima da fila" sai', () => {
+  const css = ler('public', 'r20.css');
+  assert.ok(css.includes('.embutido-painel #chatAvatar,.embutido-painel #chatNome,.embutido-painel #chatTelefone,.embutido-painel #btnProximaChat{display:none!important}'));
+  assert.ok(css.includes('[hidden]{display:none!important}'));
+});
+
+test('painel: trocar para "ainda não tem conversa" não avisa o app de fora de uma conversa fechada', () => {
+  const tela = ler('public', 'r20.js');
+  assert.ok(tela.includes('calado = true; try { fecharConversa(); } finally { calado = false; }'));
+  assert.ok(tela.indexOf('if (calado) return;') > tela.indexOf("window.addEventListener('indycar:conversa'"));
+});
