@@ -65,7 +65,11 @@ test('R18: textos de confirmação contam os itens e lembram do Desfazer', () =>
 });
 
 test('R18: agendados sem horário (puro) e o link da Agenda já com o cliente', () => {
-  const agora = Date.now();
+  /* rodada 21: o teste falhava de vez em quando. "ha(10)" lia o relógio DEPOIS de "agora"; quando o milissegundo virava
+     entre as duas leituras, o contato ficava com 10 dias menos 1 ms e a conta (dias inteiros) dava 9. Agora todas as
+     datas saem do mesmo instante, e o caso do milissegundo tem prova própria logo abaixo. */
+  const agora = Date.UTC(2026, 10, 28, 15);
+  const ha = d => iso(agora - d * 864e5);
   const leads = [
     { id: 'a', nome: 'A', status: 'agendado', updated_at: ha(10), telefone: '5512991234567', cliente_id: U(50) },
     { id: 'b', nome: 'B', status: 'agendado', updated_at: ha(3) },                        // tem horário
@@ -78,6 +82,8 @@ test('R18: agendados sem horário (puro) e o link da Agenda já com o cliente', 
   assert.deepEqual(r.map(i => i.id), ['a', 'e']); assert.equal(r[0].dias, 10);
   assert.equal(C.caminhoAgenda(r[0]), `/?tel=5512991234567&cliente=${U(50)}&novo=1&nome=A`);
   assert.equal(C.caminhoAgenda({ nome: 'Sem nada' }), null);
+  /* dias inteiros: 10 dias menos 1 ms ainda são 9 (era o que derrubava este teste quando o relógio andava no meio) */
+  assert.equal(C.agendadosSemHorario([{ id: 'x', nome: 'X', status: 'agendado', updated_at: iso(agora - 10 * 864e5 + 1) }], {}, { agora })[0].dias, 9);
 });
 
 /* ---------------- servidor ---------------- */
