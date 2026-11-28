@@ -42,7 +42,7 @@ function cartaoDaCampanha(ctx, c, semConta, coleta) {
         c.situacao === 'pausada' ? h('span', { class: 'chip chip-pausa' }, 'pausada') : null,
         c.problema ? h('span', { class: 'chip chip-grave' }, NOME_DO_PROBLEMA[c.problema.id] || 'com problema') : null,
         parado && !c.problema ? h('span', { class: 'chip chip-pausa' }, parado) : null,
-        s ? selo(s[0], s[1]) : null),
+        s && !c.problema ? selo(s[0], s[1]) : null),   // travada na plataforma: o selo de "boa" confundiria
       h('h2', { class: 'camp-nome' }, c.nome || 'Campanha sem nome'),
       h('dl', { class: 'camp-numeros' },
         semConta ? null : h('div', null, h('dt', null, 'Gasto'), valor(r0(c.gasto))),
