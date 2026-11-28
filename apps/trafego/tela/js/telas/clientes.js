@@ -192,5 +192,5 @@ function pintarFicha(ctx, alvo, c) {
     Array.isArray(c.linha_do_tempo) && c.linha_do_tempo.length ? h('ol', { class: 'tempo' }, c.linha_do_tempo.map((e) => h('li', null,
       h('span', { class: 'tempo-quando' }, dataHora(e.em) || haQuanto(e.em) || ''),
       h('b', null, e.titulo || ''), e.detalhe ? h('span', null, e.detalhe) : null))) : null,
-    h('div', { class: 'ficha-atalhos' }, atalho(links.crm, 'Abrir no CRM'), atalho(links.atendimento, 'Abrir a conversa'), atalho(links.agenda, 'Ver na Agenda')));
+    h('div', { class: 'ficha-atalhos' }, atalho(links.crm, 'Abrir o contato'), atalho(links.atendimento, 'Abrir a conversa'), atalho(links.agenda, 'Ver na Agenda')));
 }

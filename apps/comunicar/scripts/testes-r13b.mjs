@@ -73,14 +73,17 @@ function appsComJanela(pathname) {
   return { I: raiz.IndyApps, abertas, clicar };
 }
 
-test('13C: cada app abre na aba nomeada dele; os links do próprio Comunicar seguem na mesma janela', () => {
+test('13C: cada app abre na aba nomeada dele (R21: conversa e orçamento na aba única do app CRM e Atendimento); os links do próprio Comunicar seguem na mesma janela', () => {
   const { abertas, clicar } = appsComJanela('/comunicar/');
   assert.equal(clicar('/crm/?cliente=1'), true);
   assert.equal(clicar('/agenda/?cliente=1'), true);
   assert.equal(clicar('/atendimento/?tel=12999990001'), true);
   assert.equal(clicar('/orcador/#/orcamento/1'), true);
   assert.equal(clicar('https://indycar-patio.netlify.app/?os=1'), true);
-  assert.deepEqual(abertas.map((x) => x[1]), ['indycar-crm', 'indycar-agenda', 'indycar-atendimento', 'indycar-orcador', 'indycar-patio']);
+  assert.deepEqual(abertas.map((x) => x[1]), ['indycar-crm', 'indycar-agenda', 'indycar-crm', 'indycar-crm', 'indycar-patio']);
+  /* rodada 21: o endereço já é o de dentro do app (conversa no painel do cliente; orçamento na aba Orçador) */
+  assert.equal(abertas[2][0], 'https://central.exemplo/crm/?aba=conversas&painel=1&atd=tel%3D12999990001');
+  assert.equal(abertas[3][0], 'https://central.exemplo/crm/?aba=orcador#/orcamento/1');
   assert.equal(clicar('/comunicar/?tela=mensagens'), false, 'tela do próprio Comunicar: mesma janela');
   assert.equal(clicar('https://wa.me/5512999990001'), false, 'WhatsApp e sites de fora não passam pelo ouvinte');
   assert.equal(abertas.length, 5);
@@ -93,7 +96,7 @@ test('13C: Orçador em /orcador/ da Central; link antigo do Netlify vira o mesmo
   assert.equal(I.LINKS.novoOrcamento({ telefone: '5512999990001', nome: 'Ana' }), 'https://central.exemplo/orcador/?tel=12999990001&nome=Ana');
   assert.equal(I.naCentral('https://indycar-orcador.netlify.app/#/historico/' + id), 'https://central.exemplo/orcador/#/historico/' + id);
   assert.equal(clicar('https://indycar-orcador.netlify.app/?tel=5512999990001'), true);
-  assert.deepEqual(abertas[0], ['https://central.exemplo/orcador/?tel=5512999990001', 'indycar-orcador']);
+  assert.deepEqual(abertas[0], ['https://central.exemplo/crm/?aba=orcador&tel=5512999990001', 'indycar-crm'], 'rodada 21: o Orçador é uma aba do app');
   // no servidor (sem página) o Orçador também é o da Central, não o Netlify
   const raiz = { URL, URLSearchParams }; raiz.globalThis = raiz;
   vm.runInNewContext(ler('../public/apps.js'), raiz);

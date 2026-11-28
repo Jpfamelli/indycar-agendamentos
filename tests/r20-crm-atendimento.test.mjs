@@ -130,9 +130,9 @@ test('Casa: quem tinha só um dos dois continua vendo o cartão; quem não tinha
   assert.deepEqual(nomes(null), []);
 });
 
-test('Casa: a grade usa os cartões novos e os links antigos de conversa continuam apontando para /atendimento/', () => {
+test('Casa: a grade usa os cartões novos; o link cru de conversa segue /atendimento/ (a rodada 21 passa por IndyCarPassagens)', () => {
   const casa = readFileSync(new URL('../casa/casa.js', import.meta.url), 'utf8');
-  assert.match(casa, /L\.cartoesDaCasa\(perfil, ORDEM_APPS\)/);
+  assert.match(casa, /L\.cartoesDaCasa\(perfil, ORDEM_APPS, \{ orcadorNoApp: orcadorNoApp\(\) \}\)/);
   assert.match(casa, /data-app-num="\$\{esc\(a\.num\)\}"/);
   const l = L.links(L.bases());
   assert.equal(l.conversaTel('12977776666').split('?')[0], '/atendimento/', 'o servidor redireciona: nada na Casa precisou mudar de endereço');

@@ -9,6 +9,98 @@
   const FUSO = 'America/Sao_Paulo';
   const PATIO_PADRAO = 'https://indycar-patio.netlify.app';
   const ORCADOR_PADRAO = 'https://indycar-orcador.netlify.app';
+  /* >>> passagens (rodada 21, 28/11/2026): bloco IGUAL em casa/logica.js, public/apps.js (Agenda) e apps/comunicar/public/apps.js.
+     Conferido por tests/r21-passagens.test.mjs: mudou num, copie para os outros dois.
+     CRM, Atendimento e Orçador são UM app, em /crm/ ("CRM e Atendimento"), e ele mora numa aba só do navegador
+     ("indycar-crm"). Todo link de conversa, cliente ou orçamento que sai de outro app passa por aqui:
+       /atendimento/?tel=…  ou ?conversa=<id>   -> /crm/?aba=conversas&painel=1&atd=tel%3D…   (painel da conversa do cliente)
+       /atendimento/  (ou ?tarefas, ?aba=integracoes)  -> /crm/?aba=conversas[&atd=…]         (a mesma regra do servidor)
+       /orcador/?tel=…#/historico/<id>           -> /crm/?aba=orcador&tel=…#/historico/<id>   (aba Orçador)
+       /crm/?lead=…  /crm/?cliente=…&tel=…       -> como está
+     Com o app JÁ aberto em outra aba (ele avisa pelo canal "indycar-crm"), o pedido vai no "#" (/crm/#ir=…): a página
+     não recarrega e a ficha pela metade continua lá. Sem o aviso, vale o endereço inteiro (abre ou recarrega a aba). */
+  const IndyCarPassagens = (function (raiz) {
+    const ABA = 'indycar-crm', NOME = 'CRM e Atendimento', CANAL = 'indycar-crm';
+    const PAGINA = (app) => new RegExp('^/' + app + '(/(index\\.html)?)?$');
+    const NO_CRM = PAGINA('crm'), NO_ATD = PAGINA('atendimento'), NO_ORC = PAGINA('orcador');
+    const ler = (href, base) => {
+      try { const u = new URL(String(href), base || 'http://central.local/'); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; }
+    };
+    /**
+     * Para onde vai um endereço do app unificado: { url, tipo } ('crm' | 'conversa' | 'conversas' | 'orcador').
+     * null = não é do app (segue como sempre). `orcadorNoApp: false` deixa o Orçador abrir sozinho (quem não entra no app).
+     */
+    function destino(href, { base, orcadorNoApp = true } = {}) {
+      const u = ler(href, base);
+      if (!u) return null;
+      if (NO_CRM.test(u.pathname)) return { url: u.origin + '/crm/' + u.search + u.hash, tipo: 'crm' };
+      if (NO_ATD.test(u.pathname)) {
+        const q = new URLSearchParams(u.search);
+        if (q.get('embutido') === '1') return null;   // a moldura que o próprio app monta
+        q.delete('embutido'); q.delete('painel');
+        const resto = q.toString();
+        const conversa = !!(q.get('tel') || q.get('conversa')) && !q.get('aba');
+        return { url: u.origin + '/crm/?aba=conversas' + (conversa ? '&painel=1' : '') + (resto ? '&atd=' + encodeURIComponent(resto) : '') + u.hash, tipo: conversa ? 'conversa' : 'conversas' };
+      }
+      /* "#/o/<código>" é a página que o CLIENTE vê (sem login): não é tela do app */
+      if (NO_ORC.test(u.pathname) && orcadorNoApp && !/^#\/o\//.test(u.hash)) {
+        return { url: u.origin + '/crm/?aba=orcador' + (u.search.length > 1 ? '&' + u.search.slice(1) : '') + u.hash, tipo: 'orcador' };
+      }
+      return null;
+    }
+    /** O mesmo pedido para uma aba do app que já está aberta: só o "#" muda (não recarrega). null = não é endereço do app. */
+    function noLugar(url, base) {
+      const u = ler(url, base);
+      if (!u || !NO_CRM.test(u.pathname)) return null;
+      return u.origin + '/crm/#ir=' + encodeURIComponent(u.search.slice(1) + u.hash);
+    }
+    /** Lado de quem recebe: "#ir=…" -> { busca: '?aba=…' | '', fragmento: '#/…' | '' }; outro "#" -> null. */
+    function lerNoLugar(hash) {
+      const m = /^#ir=(.*)$/.exec(String(hash || ''));
+      if (!m) return null;
+      let s;
+      try { s = decodeURIComponent(m[1]); } catch { return null; }
+      if (s.length > 900) return null;
+      const i = s.indexOf('#');
+      const busca = i < 0 ? s : s.slice(0, i);
+      return { busca: busca ? '?' + busca : '', fragmento: i < 0 ? '' : s.slice(i) };
+    }
+
+    /* ---- o app está aberto em outra aba? Ele responde "indycar:crm-aqui" ao nascer e a cada "indycar:crm-ping" ---- */
+    let aqui = false, canal = null;
+    const perguntar = () => { try { if (canal) canal.postMessage({ tipo: 'indycar:crm-ping' }); } catch { /* canal fechado */ } };
+    function ouvir(dado) {
+      const t = dado && dado.tipo;
+      if (t === 'indycar:crm-aqui') aqui = true;
+      else if (t === 'indycar:crm-saiu') { aqui = false; perguntar(); }   // outra aba do app pode continuar aberta: ela responde
+    }
+    if (raiz.document && raiz.location && typeof raiz.BroadcastChannel === 'function' && !NO_CRM.test(raiz.location.pathname)) {
+      try {
+        canal = new raiz.BroadcastChannel(CANAL);
+        canal.onmessage = (e) => ouvir(e && e.data);
+        perguntar();
+        raiz.document.addEventListener('visibilitychange', () => { if (raiz.document.visibilityState === 'visible') perguntar(); });
+      } catch { canal = null; }
+    }
+
+    /**
+     * Abre um endereço do app unificado na aba única. Devolve a janela; null = o navegador bloqueou a aba;
+     * undefined = o endereço não é do app (quem chamou segue com a regra dele).
+     */
+    function abrir(href, opcoes = {}) {
+      const janela = opcoes.janela || raiz;
+      const aquiHref = janela.location && janela.location.href;
+      const d = destino(href, { base: opcoes.base || aquiHref, orcadorNoApp: opcoes.orcadorNoApp });
+      if (!d) return undefined;
+      let url = d.url;
+      if (aqui && janela.location && url.startsWith(janela.location.origin + '/')) url = noLugar(url) || url;
+      const w = janela.open(url, ABA);
+      try { if (w) w.focus(); } catch { /* outra origem */ }
+      return w || null;
+    }
+    return Object.freeze({ ABA, NOME, CANAL, destino, noLugar, lerNoLugar, abrir, ouvir, crmAberto: () => aqui });
+  })(typeof globalThis !== 'undefined' ? globalThis : window);
+  /* <<< passagens */
 
   /* ---------------- texto ---------------- */
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -157,10 +249,12 @@
   const CHEGARAM = ['compareceu', 'em_atendimento', 'concluido', 'nao_fechou'];
 
   /* ---------------- apps e links ---------------- */
+  /* rodada 21: "atendimento" e "crm" continuam sendo as chaves de permissão (perfis.apps) e dos avisos, mas o app é um só
+     ("CRM e Atendimento", CARTAO_UNICO): aqui o nome é o da parte dele (as abas Conversas e Funil) */
   const APPS = {
     agenda:      { k: 'agenda',      nome: 'Agenda',      desc: 'horários e presença',      ico: '📅', base: '/agenda/' },
-    atendimento: { k: 'atendimento', nome: 'Atendimento', desc: 'conversas do WhatsApp',    ico: '💬', base: '/atendimento/' },
-    crm:         { k: 'crm',         nome: 'CRM',         desc: 'contatos e funil',         ico: '📈', base: '/crm/' },
+    atendimento: { k: 'atendimento', nome: 'Conversas',   desc: 'conversas do WhatsApp',    ico: '💬', base: '/atendimento/' },
+    crm:         { k: 'crm',         nome: 'Funil',       desc: 'contatos e funil',         ico: '📈', base: '/crm/' },
     comunicar:   { k: 'comunicar',   nome: 'Comunicar',   desc: 'lembretes e réguas',       ico: '📣', base: '/comunicar/' },
     patio:       { k: 'patio',       nome: 'Pátio',       desc: 'carro dentro da oficina',  ico: '🔧', base: PATIO_PADRAO + '/', fora: true },
     orcador:     { k: 'orcador',     nome: 'Orçador',     desc: 'orçamentos com IA',        ico: '🧾', base: ORCADOR_PADRAO + '/', fora: true },
@@ -174,12 +268,16 @@
    * Devolve [{ k, nome, desc, ico, num }]: k = app que o cartão abre; num = de qual app vem o número (painel.js).
    */
   const CARTAO_UNICO = { k: 'crm', nome: 'CRM e Atendimento', desc: 'conversas, funil e clientes', ico: '💬' };
-  function cartoesDaCasa(perfil, ordem) {
+  /* Rodada 21: o Orçador é uma ABA do app. Quem entra no app (CRM ou Atendimento) não vê mais o cartão separado do
+     Orçador; quem só tem o Orçador continua com o cartão dele (`orcadorNoApp` = o Orçador mora na Central). */
+  const entraNoApp = (perfil) => podeUsar(perfil, 'crm') || podeUsar(perfil, 'atendimento');
+  function cartoesDaCasa(perfil, ordem, { orcadorNoApp = false } = {}) {
     const out = [];
     let unico = false;
     for (const k of ordem || []) {
       const a = APPS[k];
       if (!a || !podeUsar(perfil, k)) continue;
+      if (k === 'orcador' && orcadorNoApp && entraNoApp(perfil)) continue;
       if (k === 'crm' || k === 'atendimento') {
         if (unico) continue;
         unico = true;
@@ -191,7 +289,8 @@
   /** Nome da aba de cada app (window.open(url, nome)): a Casa nunca vira o app e clicar de novo volta para a aba dele. */
   /* rodada 13C: o Tráfego abre na aba "indycar-trafego", o mesmo nome que o CRM, o Comunicar e o próprio Tráfego usam
      (antes a Casa abria "indycar-ads" e o mesmo app ficava em duas abas). A chave em perfis.apps continua "ads". */
-  const nomeDaAba = (k) => 'indycar-' + (k === 'ads' ? 'trafego' : k);
+  /* rodada 21: as conversas moram no app "CRM e Atendimento": a aba é a do app ("indycar-crm"), nunca uma segunda */
+  const nomeDaAba = (k) => 'indycar-' + (k === 'ads' ? 'trafego' : k === 'atendimento' ? 'crm' : k);
 
   /**
    * Rodada 11: o Orçador vai morar DENTRO do Atendimento (aba Orçador). O dia em que isso for publicado, troque só esta
@@ -222,8 +321,16 @@
   };
   const ehUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v ?? ''));
 
-  /** Os endereços de cada registro em cada app (rotas que os apps já aceitam hoje). */
-  function links(b = bases()) {
+  /**
+   * Os endereços de cada registro em cada app (rotas que os apps já aceitam hoje).
+   * Rodada 21: `passar` (a Casa manda IndyCarPassagens.destino) leva conversa e orçamento para dentro de /crm/.
+   */
+  function links(b = bases(), passar = null) {
+    const f = linksCrus(b);
+    if (typeof passar !== 'function') return f;
+    return Object.fromEntries(Object.entries(f).map(([k, fn]) => [k, (...a) => passar(fn(...a))]));
+  }
+  function linksCrus(b) {
     return {
       agenda: (id) => b.agenda + (ehUuid(id) ? q({ agendamento: id }) : ''),
       agendaNovo: (o = {}) => b.agenda + q({ novo: 1, tel: telefoneE164(o.telefone), cliente: ehUuid(o.cliente) ? o.cliente : '' }),
@@ -490,7 +597,7 @@
     { k: 'patio', nome: 'Pátio', ico: '🔧', app: 'patio' },
     { k: 'orcamentos', nome: 'Orçamentos', ico: '🧾', app: 'orcador' },
     { k: 'conversas', nome: 'Conversas', ico: '💬', app: 'atendimento' },
-    { k: 'leads', nome: 'Contatos (CRM)', ico: '📈', app: 'crm' },
+    { k: 'leads', nome: 'Contatos (funil)', ico: '📈', app: 'crm' },
     { k: 'envios', nome: 'Mensagens enviadas', ico: '📣', app: 'comunicar' },
   ];
 
@@ -515,7 +622,7 @@
       case 'clientes':
         return { id: r.id, titulo: r.nome || tel || 'Cliente', detalhe: juntar(tel, r.carro, r.placa && formatarPlaca(r.placa)), url: l.agendaCliente({ telefone: r.telefone, cliente: r.id }), app: 'agenda',
           atalhos: atalhos(perfil, [
-            ['crm', 'CRM', l.crmTel({ telefone: r.telefone, cliente: r.id })],
+            ['crm', 'Contato', l.crmTel({ telefone: r.telefone, cliente: r.id })],
             ['atendimento', 'Conversa', l.conversaTel(r.telefone)],
             ['comunicar', 'Comunicar', l.comunicarTel({ telefone: r.telefone, cliente: r.id })],
             ['orcador', 'Novo orçamento', l.novoOrcamento({ telefone: r.telefone, nome: r.nome, cliente: r.id })],
@@ -534,7 +641,7 @@
           atalhos: atalhos(perfil, [['atendimento', 'Conversa', l.conversaTel(r.telefone)], ['agenda', 'Agendar', l.agendaNovo({ telefone: r.telefone })]], !!r.telefone) };
       case 'conversas':
         return { id: r.id, titulo: r.nome || tel || 'Conversa', detalhe: juntar(tel, r.previa), selo: r.aguardando ? 'esperando' : '', seloTom: r.aguardando ? 'ruim' : '', url: l.conversa(r.id), app: 'atendimento',
-          atalhos: atalhos(perfil, [['crm', 'CRM', l.crmTel({ telefone: r.telefone })], ['agenda', 'Agendar', l.agendaNovo({ telefone: r.telefone })]], !!r.telefone) };
+          atalhos: atalhos(perfil, [['crm', 'Contato', l.crmTel({ telefone: r.telefone })], ['agenda', 'Agendar', l.agendaNovo({ telefone: r.telefone })]], !!r.telefone) };
       case 'patio':
         return { id: r.id, titulo: `#${r.numero} ${r.veiculo || r.nome || 'Carro'}`.trim(), detalhe: juntar(r.nome, r.placa && formatarPlaca(r.placa)), selo: rotuloEtapa(r.etapa) || r.etapa, seloTom: ['entregue', 'cancelado'].includes(r.etapa) ? '' : tomDaEtapa(r.etapa, r.etapa_em) === 'atrasado' ? 'ruim' : 'bom', url: l.os(r.id), app: 'patio', atalhos: [] };
       case 'orcamentos':
@@ -624,7 +731,7 @@
   root.CasaLogica = Object.freeze({
     esc, semAcento, destacar, soDigitos, telefoneE164, formatarTelefone, normalizarPlaca, formatarPlaca, brl, brlCurto, variacao, taxa,
     duracao, quando, hojeSP, diaDe, hora5, saudacao, ETAPAS, ETAPA, rotuloEtapa, tomDaEtapa, previsao, STATUS_ORC, rotuloOrc, numeroOrc,
-    STATUS_AG, rotuloAg, CHEGARAM, APPS, CARTAO_UNICO, cartoesDaCasa, nomeDaAba, bases, links, appDoLink, orcadorNaCentral, podeUsar, voltarSeguro, visao, EQUIPE, linkDaNotificacao, organizarNotificacoes,
+    STATUS_AG, rotuloAg, CHEGARAM, APPS, CARTAO_UNICO, cartoesDaCasa, entraNoApp, passagens: IndyCarPassagens, nomeDaAba, bases, links, appDoLink, orcadorNaCentral, podeUsar, voltarSeguro, visao, EQUIPE, linkDaNotificacao, organizarNotificacoes,
     contagemPorApp, tituloDaAba, tempoDoAviso, atencao, gargalos, conversao, barras, diaCurto, classificarBusca, GRUPOS_BUSCA, linhasDaBusca, filtrarPorPermissao,
     ehCampo, ehUuid, FUSO, adaptarAgora, adaptarBusca, ETAPAS_ABERTAS_CRM, contarSemResponsavel, ORCADOR_NO_ATENDIMENTO, ORCADOR_NO_ATENDIMENTO_URL, ORCADOR_NA_CENTRAL_URL,
   });

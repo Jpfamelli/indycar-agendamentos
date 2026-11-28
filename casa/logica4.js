@@ -61,8 +61,8 @@
   /* ---------------- tarefas: origem, tipo do Orçador, mensagem ---------------- */
   const ORIGENS_TAREFA = {
     manual: { ico: '📝', rotulo: 'minha' },
-    atendimento: { ico: '💬', rotulo: 'Atendimento', app: 'atendimento' },
-    crm: { ico: '📈', rotulo: 'CRM', app: 'crm' },
+    atendimento: { ico: '💬', rotulo: 'Conversas', app: 'atendimento' },   // rodada 21: CRM e Atendimento são um app; a origem diz a parte dele
+    crm: { ico: '📈', rotulo: 'Funil', app: 'crm' },
     agenda: { ico: '📅', rotulo: 'Agenda', app: 'agenda' },
     comunicar: { ico: '📣', rotulo: 'Comunicar', app: 'comunicar' },
     orcador: { ico: '🧾', rotulo: 'Orçador', app: 'orcador' },
@@ -109,10 +109,10 @@
   const ICO_SIST = { patio: '🔧', orcador: '🧾', whatsapp: '💬', comunicar: '📣', movere: '📦', monitor: '🩺', ia: '🤖', backup: '💾', apps: '🏠' };
   const ESTADOS_WHATSAPP = {
     ok: { tom: 'ok', frase: 'conectado' },
-    chave_recusada: { tom: 'ruim', frase: 'chave recusada: nada sai nem entra pelo WhatsApp da oficina', plano: 'Mande pelo seu WhatsApp (botão 💬). O gestor troca a chave no Atendimento.' },
-    sem_chave: { tom: 'ruim', frase: 'sem chave configurada', plano: 'Mande pelo seu WhatsApp (botão 💬). O gestor configura a chave no Atendimento.' },
-    sem_aparelho: { tom: 'ruim', frase: 'sem aparelho conectado', plano: 'Mande pelo seu WhatsApp (botão 💬). Reconecte o aparelho no Atendimento.' },
-    desconectado: { tom: 'ruim', frase: 'desconectado', plano: 'Mande pelo seu WhatsApp (botão 💬). Reconecte o aparelho no Atendimento.' },
+    chave_recusada: { tom: 'ruim', frase: 'chave recusada: nada sai nem entra pelo WhatsApp da oficina', plano: 'Mande pelo seu WhatsApp (botão 💬). O gestor troca a chave em CRM e Atendimento › Conversas › Ajustes.' },
+    sem_chave: { tom: 'ruim', frase: 'sem chave configurada', plano: 'Mande pelo seu WhatsApp (botão 💬). O gestor configura a chave em CRM e Atendimento › Conversas › Ajustes.' },
+    sem_aparelho: { tom: 'ruim', frase: 'sem aparelho conectado', plano: 'Mande pelo seu WhatsApp (botão 💬). Reconecte o aparelho em CRM e Atendimento › Conversas › Ajustes.' },
+    desconectado: { tom: 'ruim', frase: 'desconectado', plano: 'Mande pelo seu WhatsApp (botão 💬). Reconecte o aparelho em CRM e Atendimento › Conversas › Ajustes.' },
     instabilidade: { tom: 'aviso', frase: 'instável: algumas mensagens podem demorar', plano: 'Confira se a mensagem chegou antes de repetir.' },
     limite: { tom: 'aviso', frase: 'no limite de envios', plano: 'O Comunicar segura o que passar do limite e manda depois.' },
   };
@@ -128,8 +128,8 @@
     { t: /^comunicar-/, area: 'comunicar', tom: 'aviso', frase: 'As mensagens automáticas do Comunicar estão paradas.' },
     { t: /^(crm|agenda|atendimento)-fora$/, area: 'apps', tom: 'ruim', frase: 'Um dos apps da Central não está respondendo.' },
     { t: /^sincronia-/, area: 'apps', tom: 'aviso', frase: 'A sincronia entre os apps está parada.' },
-    { t: /^cliente-esperando$/, area: 'monitor', tom: 'aviso', frase: 'Tem cliente esperando resposta no Atendimento.' },
-    { t: /^orcador-conexao-falhou$/, area: 'orcador', tom: 'ruim', frase: 'Uma aprovação recente não chegou inteira ao CRM, à Agenda ou ao sino.' },
+    { t: /^cliente-esperando$/, area: 'monitor', tom: 'aviso', frase: 'Tem cliente esperando resposta nas conversas.' },
+    { t: /^orcador-conexao-falhou$/, area: 'orcador', tom: 'ruim', frase: 'Uma aprovação recente não chegou inteira ao funil, à Agenda ou ao sino.' },
     { t: /^tarefas-acumuladas$/, area: 'monitor', tom: 'aviso', frase: 'Tem tarefa demais acumulada: vale conferir e concluir as velhas.' },
     { t: /^notificacoes-acumuladas$/, area: 'monitor', tom: 'aviso', frase: 'Tem aviso demais acumulado no sino: vale marcar como lidos.' },
     { t: /^e2e-/, area: 'monitor', tom: 'aviso', frase: 'O teste automático de ponta a ponta falhou. Avise o administrador.' },
@@ -139,27 +139,27 @@
    * Antes o título era o texto cru do Vigia (até 400 letras) e só 6 famílias tinham plano; sincronia, apps fora, Orçador e site caíam no genérico.
    * abrir: app + endereço dentro dele (só aparece para quem tem acesso ao app).
    */
-  const INTEG = { app: 'atendimento', q: '?aba=integracoes', rotulo: 'Abrir Integrações' };
+  const INTEG = { app: 'atendimento', q: '?aba=integracoes', rotulo: 'Abrir WhatsApp e chaves' };
   const APP_FORA = (nome) => ({ titulo: `${nome} fora do ar`, passo: 'Recarregue a página. Se continuar fora por mais de 10 minutos, avise o suporte: a Central roda num serviço só.' });
   const FAIXA_VIGIA = {
-    'whatsapp-sem-config': { titulo: 'WhatsApp sem configuração', passo: 'Preencha a conexão do WhatsApp em Atendimento › Integrações.', abrir: INTEG },
-    'codewords-chave-recusada': { titulo: 'WhatsApp recusado', passo: 'Gere uma chave nova no CodeWords e cole em Atendimento › Integrações.', abrir: INTEG },
+    'whatsapp-sem-config': { titulo: 'WhatsApp sem configuração', passo: 'Preencha a conexão do WhatsApp em CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves.', abrir: INTEG },
+    'codewords-chave-recusada': { titulo: 'WhatsApp recusado', passo: 'Gere uma chave nova no CodeWords e cole em CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves.', abrir: INTEG },
     'codewords-fora': { titulo: 'Serviço do WhatsApp fora do ar', passo: 'As mensagens podem não sair. Mande pelo seu WhatsApp enquanto isso e avise o suporte se passar de 1 hora.' },
-    'whatsapp-desconectado': { titulo: 'WhatsApp da oficina desconectado', passo: 'Reconecte o aparelho em Atendimento › Configurações (Conexão do WhatsApp).', abrir: { app: 'atendimento', q: '', rotulo: 'Abrir o Atendimento' } },
-    'whatsapp-sem-receber': { titulo: 'WhatsApp não está recebendo mensagens', passo: 'Mande uma mensagem de teste para o número da oficina. Se não chegar, confira Atendimento › Integrações.', abrir: INTEG },
-    'sincronia-parada': { titulo: 'Sincronia entre os apps parada', passo: 'O que chega pelo WhatsApp pode não aparecer na Agenda e no CRM. Confira Atendimento › Integrações e avise o suporte.', abrir: INTEG },
-    'webhook-fora': { titulo: 'Entrada de mensagens do WhatsApp fora', passo: 'Faça o teste de envio em Atendimento › Integrações.', abrir: INTEG },
-    'atendimento-fora': APP_FORA('Atendimento'),
+    'whatsapp-desconectado': { titulo: 'WhatsApp da oficina desconectado', passo: 'Reconecte o aparelho em CRM e Atendimento › Conversas › Ajustes (Conexão do WhatsApp).', abrir: { app: 'atendimento', q: '', rotulo: 'Abrir CRM e Atendimento' } },
+    'whatsapp-sem-receber': { titulo: 'WhatsApp não está recebendo mensagens', passo: 'Mande uma mensagem de teste para o número da oficina. Se não chegar, confira CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves.', abrir: INTEG },
+    'sincronia-parada': { titulo: 'Sincronia entre os apps parada', passo: 'O que chega pelo WhatsApp pode não aparecer na Agenda e no funil. Confira CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves e avise o suporte.', abrir: INTEG },
+    'webhook-fora': { titulo: 'Entrada de mensagens do WhatsApp fora', passo: 'Faça o teste de envio em CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves.', abrir: INTEG },
+    'atendimento-fora': APP_FORA('Conversas (CRM e Atendimento)'),
     'agenda-fora': APP_FORA('Agenda'),
     'comunicar-fora': APP_FORA('Comunicar'),
-    'crm-fora': APP_FORA('CRM'),
+    'crm-fora': APP_FORA('CRM e Atendimento'),
     /* rodada 9: o Vigia passou a conferir o Pátio no Netlify (indycar-vigia, patio-fora, grave) */
     'patio-fora': { titulo: 'Pátio fora do ar', passo: 'Anote as etapas e o checklist no papel e lance no Pátio quando voltar. Se passar de 1 hora, avise o suporte.' },
     'orcador-fora': { titulo: 'Orçador fora do ar', passo: 'Anote o orçamento no papel ou no WhatsApp e lance no Orçador quando voltar. Se passar de 1 hora, avise o suporte.' },
     'site-fora': { titulo: 'Site da oficina fora do ar', passo: 'Quem procura a oficina na internet não consegue abrir o site. Avise o suporte.' },
     'exclusao-em-massa': { titulo: 'Muita coisa apagada de uma vez', passo: 'Confirme com a equipe quem apagou. Se não foi de propósito, peça ao suporte para restaurar do backup.' },
-    'admin-novo': { titulo: 'Novo administrador criado', passo: 'Confirme se foi você ou alguém de confiança. Se não foi, tire o acesso em Atendimento › Equipe.', abrir: { app: 'atendimento', q: '', rotulo: 'Abrir o Atendimento' } },
-    'anthropic-chave-recusada': { titulo: 'Chave da IA recusada', passo: 'A IA parou de responder. Peça ao suporte uma chave nova e cole nas Integrações do Atendimento.', abrir: INTEG },
+    'admin-novo': { titulo: 'Novo administrador criado', passo: 'Confirme se foi você ou alguém de confiança. Se não foi, tire o acesso em CRM e Atendimento › Conversas › Ajustes › Equipe.', abrir: { app: 'atendimento', q: '', rotulo: 'Abrir CRM e Atendimento' } },
+    'anthropic-chave-recusada': { titulo: 'Chave da IA recusada', passo: 'A IA parou de responder. Peça ao suporte uma chave nova e cole em CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves.', abrir: INTEG },
     'anthropic-sem-credito': { titulo: 'IA sem crédito', passo: 'Coloque crédito na conta da IA (o suporte sabe onde). Até lá a equipe responde sem a IA.' },
     'anthropic-fora': { titulo: 'IA fora do ar', passo: 'A equipe responde sem a IA por enquanto. Ela volta sozinha.' },
     'comunicar-carteiro-parado': { titulo: 'Mensagens automáticas paradas', passo: 'Lembretes e pós-venda podem estar atrasados. Abra o Comunicar e confira o carteiro.', abrir: { app: 'comunicar', q: '', rotulo: 'Abrir o Comunicar' } },
@@ -254,13 +254,13 @@
     /* R18: o estado guardado pode dizer "conectado" enquanto nada chega (25/11): a parada vista pelo painel (CasaLogica5.whatsappParado) vale aqui também */
     if (zap && zap.motivo) {
       garantir('whatsapp').app = 'atendimento';
-      if (itens.whatsapp.tom !== 'ruim') marca('whatsapp', 'ruim', `WhatsApp parado${zap.ms != null && zap.ms >= 36e5 ? ' há ' + L.duracao(zap.ms) : ''}: ${zap.motivo}.`, 'Mande pelo seu WhatsApp (botão 💬). O João cola a chave em Atendimento › Ajustes › WhatsApp e chaves.');
+      if (itens.whatsapp.tom !== 'ruim') marca('whatsapp', 'ruim', `WhatsApp parado${zap.ms != null && zap.ms >= 36e5 ? ' há ' + L.duracao(zap.ms) : ''}: ${zap.motivo}.`, 'Mande pelo seu WhatsApp (botão 💬). O João cola a chave em CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves.');
     }
     if (vigia?.erro) marca('monitor', 'aviso', 'Não deu para conferir o Vigia.');
     if (vigia?.vigia_parado) marca('monitor', 'ruim', 'O Vigia parou de conferir os sistemas.');
     for (const aviso of vigia?.graves || []) {
       const g = regraDoCodigo(aviso.codigo);
-      if (g) marca(g.area, 'ruim', g.frase, g.area === 'whatsapp' ? 'Mande pelo seu WhatsApp. O gestor resolve nas Integrações do Atendimento.' : '');
+      if (g) marca(g.area, 'ruim', g.frase, g.area === 'whatsapp' ? 'Mande pelo seu WhatsApp. O gestor resolve em CRM e Atendimento › Conversas › Ajustes.' : '');
     }
     // só o gestor: gatilhos, tarefas agendadas e tabelas do banco
     if (banco && typeof banco === 'object') {
@@ -438,7 +438,7 @@
   /** `pessoas` do r6_busca_global: uma linha por telefone, com onde ela aparece. */
   function pessoasDaBusca(x3, limite = 4) {
     const p = x3 && Array.isArray(x3.pessoas) ? x3.pessoas : [];
-    const NOME = { agendamento: 'Agenda', cliente: 'cliente', conversa: 'conversa', lead: 'CRM', orcamento: 'orçamento', os: 'Pátio' };
+    const NOME = { agendamento: 'Agenda', cliente: 'cliente', conversa: 'conversa', lead: 'funil', orcamento: 'orçamento', os: 'Pátio' };
     return p.filter((x) => x && nacional(x.telefone_55 || x.telefone)).slice(0, limite).map((x) => ({
       nome: texto(x.nome, 80) || L.formatarTelefone(x.telefone_55 || x.telefone), telefone: L.formatarTelefone(x.telefone_55 || x.telefone), tel55: L.telefoneE164(x.telefone_55 || x.telefone),
       achouEm: [...new Set((Array.isArray(x.achou_em) ? x.achou_em : []).map((a) => NOME[a] || String(a).slice(0, 20)))],

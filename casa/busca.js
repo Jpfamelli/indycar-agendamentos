@@ -69,9 +69,9 @@
       lista.innerHTML = `<p class="vazio">Nada achado para “${C.esc(q)}” em nenhum sistema.</p>` + (tel ? `
         <section class="busca-grupo"><h3>Telefone novo</h3><div class="busca-ir">
           ${C.podeUsar('agenda') ? `<a href="${C.esc(C.links.agendaNovo({ telefone: tel }))}" target="${L.nomeDaAba('agenda')}" data-linha id="bl-n1">📅 Marcar horário</a>` : ''}
-          ${C.podeUsar('atendimento') ? `<a href="${C.esc(C.links.conversaTel(tel))}" target="${L.nomeDaAba('atendimento')}" data-linha id="bl-n2">💬 Abrir conversa</a>` : ''}
-          ${C.podeUsar('orcador') ? `<a href="${C.esc(C.links.novoOrcamento({ telefone: tel }))}" target="${L.nomeDaAba('orcador')}" data-linha id="bl-n3">🧾 Novo orçamento</a>` : ''}
-          ${C.podeUsar('crm') ? `<a href="${C.esc(C.links.crmTel({ telefone: tel }))}" target="${L.nomeDaAba('crm')}" data-linha id="bl-n4">📈 Ver no CRM</a>` : ''}
+          ${C.podeUsar('atendimento') ? `<a href="${C.esc(C.links.conversaTel(tel))}" target="${C.abaDe(C.links.conversaTel(tel), 'atendimento')}" data-linha id="bl-n2">💬 Abrir conversa</a>` : ''}
+          ${C.podeUsar('orcador') ? `<a href="${C.esc(C.links.novoOrcamento({ telefone: tel }))}" target="${C.abaDe(C.links.novoOrcamento({ telefone: tel }), 'orcador')}" data-linha id="bl-n3">🧾 Novo orçamento</a>` : ''}
+          ${C.podeUsar('crm') ? `<a href="${C.esc(C.links.crmTel({ telefone: tel }))}" target="${L.nomeDaAba('crm')}" data-linha id="bl-n4">📈 Ver o contato</a>` : ''}
           <button type="button" class="busca-mini" data-copiar-tel="${C.esc(tel)}" data-linha id="bl-n5">📋 Copiar telefone</button>
         </div></section>` : '');
       ativo = -1; if (linhasNav().length) marcarAtivo(0);
@@ -92,12 +92,12 @@
       ${g.linhas.map((r) => {
         const id = 'bl-' + (n++);
         return `<div class="busca-item" data-tel="${C.esc(r.tel || '')}">
-          <a class="busca-linha" id="${id}" data-linha href="${C.esc(r.url)}" target="${C.esc(L.nomeDaAba(r.app))}" data-guardar>
+          <a class="busca-linha" id="${id}" data-linha href="${C.esc(C.passar(r.url))}" target="${C.esc(C.abaDe(r.url, r.app))}" data-guardar>
             <span class="b-tit">${L.destacar(r.titulo, q)}</span>
             <span class="b-det">${L.destacar(r.detalhe || '', q)}</span>
             ${r.selo ? `<span class="pil${r.seloTom ? ' pil-' + r.seloTom : ''}">${C.esc(r.selo)}</span>` : ''}${r.etapa ? `<span class="pil pil-aviso">🔧 ${C.esc(r.etapa)}</span>` : ''}
           </a>
-          ${(r.atalhos && r.atalhos.length) || r.tel ? `<span class="busca-atalhos">${r.tel && C.ficha ? `<button type="button" class="busca-mini" data-ficha data-tel="${C.esc(r.tel)}" data-nome="${C.esc(r.titulo)}">Ficha</button>` : ''}${(r.atalhos || []).map((a) => `<a href="${C.esc(a.url)}" target="${C.esc(L.nomeDaAba(a.app))}" data-guardar>${C.esc(a.rotulo)} ↗</a>`).join('')}</span>` : ''}
+          ${(r.atalhos && r.atalhos.length) || r.tel ? `<span class="busca-atalhos">${r.tel && C.ficha ? `<button type="button" class="busca-mini" data-ficha data-tel="${C.esc(r.tel)}" data-nome="${C.esc(r.titulo)}">Ficha</button>` : ''}${(r.atalhos || []).map((a) => `<a href="${C.esc(C.passar(a.url))}" target="${C.esc(C.abaDe(a.url, a.app))}" data-guardar>${C.esc(a.rotulo)} ↗</a>`).join('')}</span>` : ''}
         </div>`;
       }).join('')}${alem ? `<p class="busca-corte">Mostrando ${g.linhas.length} de ${g.linhas.length + alem}: digite mais para afinar.</p>` : ''}</section>`;
     }).join('');

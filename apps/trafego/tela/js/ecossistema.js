@@ -11,8 +11,9 @@ export const CENTRAL_PUBLICA = 'https://indycar-agendamentos.onrender.com/';
 const APPS = [
   { id: 'casa', nome: 'Central', caminho: '', descricao: 'início' },
   { id: 'agenda', nome: 'Agenda', caminho: 'agenda/', descricao: 'horários e presença' },
-  { id: 'atendimento', nome: 'Atendimento', caminho: 'atendimento/', descricao: 'conversas do WhatsApp' },
-  { id: 'crm', nome: 'CRM', caminho: 'crm/', descricao: 'contatos e funil' },
+  /* rodada 21: CRM, Atendimento e Orçador são um app só, "CRM e Atendimento", em /crm/ (ver noAppUnificado) */
+  { id: 'atendimento', nome: 'CRM e Atendimento', caminho: 'atendimento/', descricao: 'conversas do WhatsApp' },
+  { id: 'crm', nome: 'CRM e Atendimento', caminho: 'crm/', descricao: 'conversas, funil e clientes' },
   { id: 'comunicar', nome: 'Comunicar', caminho: 'comunicar/', descricao: 'lembretes e réguas' },
   { id: 'trafego', nome: 'Tráfego', caminho: 'trafego/', descricao: 'do anúncio ao carro entregue' },
   { id: 'patio', nome: 'Pátio', url: 'https://indycar-patio.netlify.app/', descricao: 'carro dentro da oficina' },
@@ -61,6 +62,39 @@ export function enderecoNaCentral(caminho, { base = '/' } = {}) {
  * "//host") devolve null e a tela simplesmente não mostra o link.
  */
 export function linkSeguro(href, { base = '/' } = {}) {
+  const seguro = linkSeguroCru(href, { base });
+  return seguro ? noAppUnificado(seguro) : seguro;
+}
+
+/**
+ * Rodada 21: CRM, Atendimento e Orçador são UM app, em /crm/, numa aba só do navegador ("indycar-crm").
+ * A mesma regra dos outros apps (casa/logica.js › passagens) e do servidor (lib/crm-atendimento.js):
+ *   /atendimento/?tel=…  ou ?conversa=<id>  ->  /crm/?aba=conversas&painel=1&atd=tel%3D…   (painel da conversa do cliente)
+ *   /atendimento/  (ou ?aba=integracoes)    ->  /crm/?aba=conversas[&atd=…]
+ *   /orcador/?tel=…#/historico/<id>         ->  /crm/?aba=orcador&tel=…#/historico/<id>     ("#/o/…" é a página do cliente: fica)
+ * Qualquer outro endereço volta como veio.
+ */
+export function noAppUnificado(url) {
+  const texto = String(url == null ? '' : url);
+  const absoluto = /^https?:[/][/]/i.test(texto);
+  let u;
+  try { u = new URL(texto, 'http://central.local/'); } catch { return url; }
+  const fim = (resto) => (absoluto ? u.origin : '') + resto;
+  if (/^[/]atendimento([/](index[.]html)?)?$/.test(u.pathname)) {
+    const q = new URLSearchParams(u.search);
+    if (q.get('embutido') === '1') return url;
+    q.delete('embutido'); q.delete('painel');
+    const resto = q.toString();
+    const conversa = Boolean(q.get('tel') || q.get('conversa')) && !q.get('aba');
+    return fim('/crm/?aba=conversas' + (conversa ? '&painel=1' : '') + (resto ? '&atd=' + encodeURIComponent(resto) : '') + u.hash);
+  }
+  if (/^[/]orcador([/](index[.]html)?)?$/.test(u.pathname) && !u.hash.startsWith('#/o/')) {
+    return fim('/crm/?aba=orcador' + (u.search.length > 1 ? '&' + u.search.slice(1) : '') + u.hash);
+  }
+  return url;
+}
+
+function linkSeguroCru(href, { base = '/' } = {}) {
   const texto = String(href == null ? '' : href).trim();
   if (!texto || texto.length > 500) return null;
   for (let i = 0; i < texto.length; i++) {

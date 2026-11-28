@@ -149,15 +149,15 @@
       });
     }
     async function abaProcurar() {
-      corpo.innerHTML = `<p class="dica">Procura datas perto de "aniversário", "nasci", "nascimento" nas observações da ficha, nos leads do CRM e no que os clientes escreveram no WhatsApp. Confira o trecho antes de gravar.</p><div id="anResultado"><div class="skel" style="height:120px"></div></div>`;
+      corpo.innerHTML = `<p class="dica">Procura datas perto de "aniversário", "nasci", "nascimento" nas observações da ficha, nos contatos do funil e no que os clientes escreveram no WhatsApp. Confira o trecho antes de gravar.</p><div id="anResultado"><div class="skel" style="height:120px"></div></div>`;
       let r; try { r = await api('GET', '/aniversarios/sugestoes'); } catch (e) { $('#anResultado').innerHTML = `<p class="form-msg erro">${esc(e.message)}</p>`; return; }
       const box = $('#anResultado'); if (!box) return;
-      const lidos = `${r.lidos.fichas} ficha(s), ${r.lidos.crm} contato(s) do CRM e ${r.lidos.conversas} mensagem(ns) com a palavra`;
+      const lidos = `${r.lidos.fichas} ficha(s), ${r.lidos.crm} contato(s) do funil e ${r.lidos.conversas} mensagem(ns) com a palavra`;
       if (!r.sugestoes.length) { box.innerHTML = vazio(I.search, 'Nenhuma data encontrada', `Li ${esc(lidos)} e não achei datas novas. Use a lista colada ou o arquivo.`); return; }
       box.innerHTML = `<p class="muted">Li ${esc(lidos)}. Achei <b>${r.sugestoes.length}</b>:</p>
         <div class="an-lista">${r.sugestoes.map((s, i) => `<label class="an-item">
           <input type="checkbox" data-sug="${i}" ${s.troca ? '' : 'checked'}>
-          <span class="an-q"><b>${esc(s.nome)}</b> <small>${esc(telBR(s.telefone))}</small><br><span class="badge-pill bp-blue">🎂 ${esc(nascBR(s.data))}</span>${s.troca ? ` <span class="badge-pill bp-orange">hoje: ${esc(nascBR(s.atual))}</span>` : ''} <small class="muted">${esc({ ficha:'ficha', crm:'CRM', conversa:'conversa' }[s.fonte] || s.fonte)}</small>
+          <span class="an-q"><b>${esc(s.nome)}</b> <small>${esc(telBR(s.telefone))}</small><br><span class="badge-pill bp-blue">🎂 ${esc(nascBR(s.data))}</span>${s.troca ? ` <span class="badge-pill bp-orange">hoje: ${esc(nascBR(s.atual))}</span>` : ''} <small class="muted">${esc({ ficha:'ficha', crm:'funil', conversa:'conversa' }[s.fonte] || s.fonte)}</small>
           <q>${esc(s.trecho)}</q></span></label>`).join('')}</div>`;
       pe.innerHTML = `<button type="button" class="btn" data-fechar>Fechar</button><button type="button" class="btn primary" id="anGravarSug">${svg(I.check)} Gravar as marcadas</button>`;
       $('#anGravarSug').addEventListener('click', () => {
@@ -172,7 +172,7 @@
       const pct = d.total ? Math.round((d.comData / d.total) * 100) : 0;
       corpo.innerHTML = `<div class="rel-nums"><div><b>${d.comData}</b><small>com aniversário</small></div><div><b>${d.total}</b><small>clientes com telefone</small></div><div class="g"><b>${d.proximos.length}</b><small>nos próximos 30 dias</small></div></div>
         <div class="barra-prog" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Clientes com aniversário"><i style="width:${Math.max(pct, d.comData ? 2 : 0)}%"></i></div>
-        <p class="dica">A ficha do cliente é a mesma no CRM, na Agenda e no Atendimento: quem já tem data entra sozinho na régua Aniversário.</p>
+        <p class="dica">A ficha do cliente é a mesma na Agenda e em CRM e Atendimento: quem já tem data entra sozinho na régua Aniversário.</p>
         ${d.proximos.length ? `<div class="lista-sep">Próximos 30 dias <em>${d.proximos.length}</em></div>${d.proximos.slice(0, 20).map(p => `<div class="ag-linha"><span class="d">${esc(dataCurta(p.data))}</span><span class="s"><b>${esc(p.nome)}</b>${p.aceita ? '' : ' <span class="selo">não quer mensagens</span>'}</span><small class="muted">${p.em_dias === 0 ? 'hoje 🎂' : `em ${plural(p.em_dias, 'dia', 'dias')}`}</small></div>`).join('')}` : ''}
         ${d.semDataRecentes.length ? `<div class="lista-sep">Atendidos há pouco, sem data <em>${d.semDataRecentes.length}</em></div>${d.semDataRecentes.map(c => `<div class="ag-linha"><span class="s"><b>${esc(c.nome)}</b> <small class="muted">${esc(telBR(c.telefone))}</small></span><button type="button" class="btn btn-mini" data-nasc-r4="${esc(c.id)}">${svg(I.gift)} Pôr data</button></div>`).join('')}` : ''}`;
       $$('[data-nasc-r4]', corpo).forEach(b => b.addEventListener('click', () => { const c = d.semDataRecentes.find(x => x.id === b.dataset.nascR4); closeModal(); openNascimentoModal(c); }));

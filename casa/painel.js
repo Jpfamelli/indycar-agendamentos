@@ -21,7 +21,8 @@
 
   const $ = (s) => document.querySelector(s);
   const alvo = (app) => `target="${C.esc(L.nomeDaAba(app))}"`;
-  const linkA = (url, app, classe, html, extra = '') => `<a class="${classe}" href="${C.esc(url)}" ${alvo(app)} ${extra}>${html}</a>`;
+  /* rodada 21: conversa e orçamento saem apontando para dentro do app (C.passar) e para a aba única dele (C.abaDe) */
+  const linkA = (url0, app, classe, html, extra = '') => { const url = C.passar(url0); return `<a class="${classe}" href="${C.esc(url)}" target="${C.esc(C.abaDe(url, app))}" ${extra}>${html}</a>`; };
 
   /* ---------------- "pede atenção agora" ---------------- */
   /* rodada 9: a gravidade aparece em palavra e ícone (Urgente, Atenção), não só na cor da borda */
@@ -181,7 +182,7 @@
     if (!l) { a.innerHTML = ''; return; }
     let url = C.bases.atendimento;
     try { url = new URL(l.q, new URL(C.bases.atendimento, location.origin)).href; } catch { /* fica a base */ }
-    a.href = url; a.target = L.nomeDaAba('atendimento');
+    a.href = C.passar(url); a.target = C.abaDe(url, 'atendimento');
     a.innerHTML = `<span class="a-selo a-selo-3"><span aria-hidden="true">⚠</span> Parado</span><span class="heroi-zap-tit">${C.esc(l.titulo)}</span><span class="heroi-zap-passo">${C.esc(l.passo)} <b>${C.esc(l.rotulo)}</b></span><span class="a-seta" aria-hidden="true">›</span>`;
   }
 

@@ -243,7 +243,12 @@ function cabecalhos(res, extra = {}) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  /* Rodada 21: a MESMA política dos apps (Agenda, CRM e Atendimento, Comunicar, Tráfego mandam "same-origin").
+     Com políticas diferentes no mesmo endereço o navegador põe a aba nova em outro grupo: a Casa perdia a aba que
+     acabou de abrir e cada clique no cartão ou num link de conversa abria MAIS UMA aba do mesmo app (medido no
+     Chrome: 2 cliques = 2 abas com "same-origin-allow-popups" aqui; 1 aba com "same-origin"). O preço: o WhatsApp
+     (wa.me) aberto pela Casa deixa de reaproveitar a aba dele, como já acontece em todos os apps. */
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy', cspAtual());
   res.setHeader('X-IndyCar-App', 'central');
   for (const [k, v] of Object.entries(extra)) res.setHeader(k, v);

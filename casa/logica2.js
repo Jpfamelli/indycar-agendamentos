@@ -36,7 +36,7 @@
   /** Plano B de cada app fora do ar: o que a pessoa faz enquanto isso. */
   const PLANO_B = {
     patio: 'Anote o carro no papel (placa, cliente, o que foi pedido) e lance no Pátio quando voltar. A Agenda e as conversas seguem normais.',
-    orcador: 'Passe o valor pelo Atendimento com o preço da tabela e registre o orçamento no Orçador quando voltar. A Agenda e as conversas seguem normais.',
+    orcador: 'Passe o valor pela conversa com o preço da tabela e registre o orçamento no Orçador quando voltar. A Agenda e as conversas seguem normais.',
   };
 
   /* ---------------- paleta de comandos (Ctrl+K) ---------------- */
@@ -280,8 +280,8 @@
     cPatioMeus: { texto: 'Nenhum carro passado para você.', dica: 'Quando o consultor passar um carro para você no Pátio, ele aparece aqui com a etapa ao vivo. Os outros carros da oficina estão em "Abrir o Pátio".' },
     cOrc: { texto: 'Nenhum orçamento esperando resposta.', dica: 'Orçamento enviado e ainda sem resposta aparece aqui, com o tempo de espera e se o cliente já abriu o link.' },
     cConversas: { texto: 'Nenhuma conversa esperando resposta.', dica: 'Conversa em que o cliente escreveu por último e a equipe ainda não respondeu aparece aqui, da mais antiga para a mais nova.' },
-    cHoje: { texto: 'Nenhum horário marcado para hoje.', dica: 'Use "+ Novo horário" ou peça ao Atendimento para oferecer horários livres ao cliente.' },
-    cLeads: { texto: 'Todo contato novo tem responsável.', dica: 'Contatos dos últimos 7 dias sem dono aparecem aqui para alguém assumir no CRM.' },
+    cHoje: { texto: 'Nenhum horário marcado para hoje.', dica: 'Use "+ Novo horário" ou ofereça horários livres ao cliente pela conversa.' },
+    cLeads: { texto: 'Todo contato novo tem responsável.', dica: 'Contatos dos últimos 7 dias sem dono aparecem aqui para alguém assumir no funil.' },
   };
   /** Clima da oficina: aberta, abre em, fecha em. */
   function climaDaOficina(agora = new Date()) {

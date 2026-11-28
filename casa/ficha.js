@@ -13,7 +13,8 @@
     const u = W.linkWhatsApp(tel55, texto);
     return u ? `<a class="${classe}" href="${C.esc(u)}" target="${C.esc(L.nomeDaAba('whatsapp'))}" rel="noopener noreferrer" aria-label="${C.esc(aria || rotulo)}">💬 ${C.esc(rotulo)}</a>` : '';
   };
-  const app = (url, k, rotulo, classe = 'ficha-link') => (url && C.podeUsar(k) ? `<a class="${classe}" href="${C.esc(url)}" target="${C.esc(L.nomeDaAba(k))}">${C.esc(rotulo)} ↗</a>` : '');
+  /* rodada 21: conversa e orçamento abrem dentro do app "CRM e Atendimento", na aba única dele */
+  const app = (url0, k, rotulo, classe = 'ficha-link') => { const url = url0 && C.podeUsar(k) ? C.passar(url0) : ''; return url ? `<a class="${classe}" href="${C.esc(url)}" target="${C.esc(C.abaDe(url, k))}">${C.esc(rotulo)} ↗</a>` : ''; };
   const quandoCurto = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleString('pt-BR', { timeZone: L.FUSO, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; };
   const dataCurta = (d) => String(d || '').split('-').reverse().slice(0, 2).join('/');
 
@@ -28,12 +29,12 @@
       f.tel55 ? wa(f.tel55, oi, 'WhatsApp', 'wa-mini', `Abrir o WhatsApp de ${f.nome}`) : '',
       f.telefone ? `<button type="button" class="ficha-btn" data-copiar-tel="${C.esc(f.tel55)}">📋 Copiar telefone</button>` : '',
       f.tel55 && C.podeUsar('patio') ? '<button type="button" class="ficha-btn" data-ficha-links>🔗 Links do cliente</button>' : '',
-      app(f.links.crm, 'crm', 'CRM'), app(f.links.atendimento, 'atendimento', 'Conversa'), app(f.links.comunicar, 'comunicar', 'Comunicar'),
+      app(f.links.crm, 'crm', 'Contato'), app(f.links.atendimento, 'atendimento', 'Conversa'), app(f.links.comunicar, 'comunicar', 'Comunicar'),
       app(f.links.cotacao, 'orcador', 'Novo orçamento'), f.tel55 ? app(C.links.agendaNovo({ telefone: f.tel55 }), 'agenda', 'Marcar horário') : '',
     ].filter(Boolean).join('');
     const acoes = f.acoes.map((a) => {
       const ir = a.link ? (L.appDoLink(a.link, location.origin, C.bases) || a.app) : '';
-      const botao = a.link && C.podeUsar(ir) ? `<a class="ficha-link" href="${C.esc(a.link)}" target="${C.esc(L.nomeDaAba(ir))}">Abrir ↗</a>` : '';
+      const botao = a.link && C.podeUsar(ir) ? `<a class="ficha-link" href="${C.esc(C.passar(a.link))}" target="${C.esc(C.abaDe(a.link, ir))}">Abrir ↗</a>` : '';
       return `<li class="ficha-acao" data-acao="${C.esc(a.codigo)}"><span class="a-txt"><b>${C.esc(a.titulo)}</b>${a.motivo ? `<small>${C.esc(a.motivo)}</small>` : ''}</span>${botao}</li>`;
     }).join('');
     const patio = f.patio.map((o) => `<li><span class="a-txt"><b>#${C.esc(o.numero)}</b> ${C.esc([o.veiculo, o.placa].filter(Boolean).join(' · ') || 'Carro')}<small>${C.esc(o.etapa)}${o.atrasado ? ' · parado além do normal' : ''}${o.extras ? ` · ${o.extras} extra${o.extras > 1 ? 's' : ''} esperando o cliente` : ''}</small></span>${app(o.link, 'patio', 'Abrir a OS')}</li>`).join('');

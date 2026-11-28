@@ -25,7 +25,20 @@
   let sb = null, sessao = null, perfil = null, emRecuperacao = false;
   /* rodada 10: travas contra clique duplo (entrar, código de verificação, senha nova) e a conferência da sessão vencida */
   let entrando = false, conferindoCodigo = false, gravandoSenha = false, conferindoSessao = false, sessaoEm = 0;
-  let cfg = null, bases = L.bases(), links = L.links(bases);
+  /* rodada 21: CRM, Atendimento e Orçador são um app só (/crm/), numa aba só ("indycar-crm"). Todo endereço de conversa
+     ou orçamento que a Casa mostra já sai apontando para dentro do app (logica.js › passagens). */
+  const P = L.passagens;
+  const orcadorNoApp = () => !!cfg && cfg.orcadorNaCentral === true && L.entraNoApp(perfil);
+  const opcoesDaPassagem = () => ({ base: location.href, orcadorNoApp: orcadorNoApp() });
+  /** O endereço como a Casa abre: dentro do app quando é conversa/orçamento; os outros voltam como vieram. */
+  function passar(url) {
+    if (!url) return url;
+    const d = P.destino(L.orcadorNaCentral(url, bases, location.origin), opcoesDaPassagem());
+    return d ? d.url : url;
+  }
+  /** O "target" de um link: a aba única do app quando o endereço é dele; senão a aba nomeada de `app`. */
+  const abaDe = (url, app) => (url && P.destino(L.orcadorNaCentral(url, bases, location.origin), opcoesDaPassagem()) ? P.ABA : L.nomeDaAba(app));
+  let cfg = null, bases = L.bases(), links = L.links(bases, passar);
   let montada = false;
   window.CasaModulos = window.CasaModulos || [];
 
@@ -79,6 +92,12 @@
 
   /** Abre o endereço na aba NOMEADA do app ('indycar-<app>'): a Casa fica onde está e clicar de novo volta para a aba do app. */
   function abrirNaAba(url) {
+    /* rodada 21: conversa, cliente e orçamento abrem na aba única do app; com ele já aberto, sem recarregar */
+    const noApp = P.abrir(L.orcadorNaCentral(url, bases, location.origin), opcoesDaPassagem());
+    if (noApp !== undefined) {
+      if (!noApp) toast('O navegador bloqueou a nova aba. Libere pop-ups para esta página e tente de novo.', 5000);
+      return !!noApp;
+    }
     const k = L.appDoLink(url, location.origin, bases);
     if (!k) { toast('Esse endereço não é de um app da IndyCar.'); return false; }
     const w = window.open(url, L.nomeDaAba(k));
@@ -328,7 +347,7 @@
     get bases() { return bases; },
     get links() { return links; },
     get cfg() { return cfg; },
-    L, esc, toast, abrirNaAba, podeUsar: (app) => podeUsar(perfil, app), visao: () => L.visao(perfil),
+    L, esc, toast, abrirNaAba, passar, abaDe, podeUsar: (app) => podeUsar(perfil, app), visao: () => L.visao(perfil),
     $: (s) => document.querySelector(s), irPara, sessaoVenceu,
   };
   /**
@@ -347,12 +366,12 @@
   }
 
   function desenharApps() {
-    const meus = L.cartoesDaCasa(perfil, ORDEM_APPS);   // rodada 20: CRM e Atendimento são um cartão só
+    const meus = L.cartoesDaCasa(perfil, ORDEM_APPS, { orcadorNoApp: orcadorNoApp() });   // rodada 20: CRM e Atendimento são um cartão só · rodada 21: o Orçador é uma aba dele
     $('#gradeApps').innerHTML = meus.length ? meus.map((a) => {
-      const url = bases[a.k];
+      const url = passar(bases[a.k]);
       /* rodada 11: o cartão mostra o número que importa daquele app (painel.js preenche); sem número, a frase curta do app */
       return `
-      <a class="app" href="${esc(url)}" target="${esc(L.nomeDaAba(a.k))}" data-app="${esc(a.k)}">
+      <a class="app" href="${esc(url)}" target="${esc(abaDe(url, a.k))}" data-app="${esc(a.k)}">
         <span class="app-ico" aria-hidden="true">${a.ico}</span>
         <span class="app-nome">${esc(a.nome)}</span>
         <span class="app-num" data-app-num="${esc(a.num)}" hidden></span>
@@ -399,6 +418,15 @@
     $('#bTema').addEventListener('click', trocarTema);
     const caps = (e) => { if (e.getModifierState) $('#lCaps').hidden = !e.getModifierState('CapsLock'); };
     $('#lSenha').addEventListener('keyup', caps); $('#lSenha').addEventListener('keydown', caps);
+    /* rodada 21: clique num link do app unificado (cartão, herói, busca, ficha, saúde): a aba única, sem recarregar
+       quando ela já está aberta. Ctrl/meio do mouse seguem o navegador (o endereço do link já é o de dentro do app). */
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a || a.hasAttribute('download') || !P.destino(a.href, opcoesDaPassagem())) return;
+      e.preventDefault();
+      abrirNaAba(a.href);
+    });
     document.addEventListener('click', (e) => {
       const olho = e.target.closest('[data-olho]');
       if (olho) { const i = document.getElementById(olho.dataset.olho); i.type = i.type === 'password' ? 'text' : 'password'; olho.setAttribute('aria-label', i.type === 'password' ? 'Mostrar senha' : 'Esconder senha'); return; }
@@ -464,7 +492,7 @@
       const cedo = window.__cfgCedo; window.__cfgCedo = null;
       cfg = cedo ? await cedo : null;
       if (!cfg) { const r = await fetch('/api/central/config', { cache: 'no-store', signal: AbortSignal.timeout(10000) }); cfg = r.ok ? await r.json() : null; }
-      if (cfg) { $('#versao').textContent = cfg.versao || ''; bases = L.bases(cfg.apps, undefined, cfg.orcadorNaCentral === true); links = L.links(bases); }
+      if (cfg) { $('#versao').textContent = cfg.versao || ''; bases = L.bases(cfg.apps, undefined, cfg.orcadorNaCentral === true); links = L.links(bases, passar); }
     } catch { cfg = null; }
     finally { ligando = false; tentar.disabled = false; tentar.removeAttribute('aria-busy'); }
     if (!window.supabase?.createClient) {

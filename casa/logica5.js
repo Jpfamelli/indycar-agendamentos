@@ -18,7 +18,7 @@
     const um = (n, a, b, zero) => (n === 0 ? zero : n === 1 ? a : b);
     if (v.conversas && d.conversas) {
       const n = num(d.conversas.esperando);
-      out.push({ k: 'conversas', app: 'atendimento', nome: 'Atendimento', n, frase: um(n, 'conversa esperando', 'conversas esperando', 'nenhuma conversa esperando'), rotulo: um(n, 'conversa esperando', 'conversas esperando', 'conversas esperando') });
+      out.push({ k: 'conversas', app: 'atendimento', nome: 'CRM e Atendimento', n, frase: um(n, 'conversa esperando', 'conversas esperando', 'nenhuma conversa esperando'), rotulo: um(n, 'conversa esperando', 'conversas esperando', 'conversas esperando') });
     }
     if ((v.agenda || v.recepcao) && d.agenda) {
       const n = num(d.agenda.total);
@@ -276,9 +276,9 @@
     const dono = papel === 'admin';
     const chave = p.codigo !== 'whatsapp-desconectado' && p.codigo !== 'desconectado' && p.codigo !== 'sem_aparelho';
     const passo = chave
-      ? (dono ? 'Cole a chave do CodeWords em Atendimento › Ajustes › WhatsApp e chaves.' : 'Peça ao João para colar a chave em Ajustes › WhatsApp e chaves.')
-      : (dono ? 'Reconecte o celular da oficina no Atendimento.' : 'Peça ao João para reconectar o celular da oficina.');
-    return { titulo, passo, rotulo: 'Abrir o Atendimento', q: ['admin', 'gestor'].includes(papel) ? '?aba=integracoes' : '' };
+      ? (dono ? 'Cole a chave do CodeWords em CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves.' : 'Peça ao João para colar a chave em Ajustes › WhatsApp e chaves.')
+      : (dono ? 'Reconecte o celular da oficina em CRM e Atendimento › Conversas › Ajustes.' : 'Peça ao João para reconectar o celular da oficina.');
+    return { titulo, passo, rotulo: 'Abrir CRM e Atendimento', q: ['admin', 'gestor'].includes(papel) ? '?aba=integracoes' : '' };
   }
 
   /* ---------------- R18: o sino com 131 não lidas, agrupado por tipo ---------------- */

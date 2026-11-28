@@ -10,9 +10,10 @@ const ler = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const base = '/trafego/';
 
 test('Orçador mora na Central: o link antigo do Netlify vira /orcador/ e o de produção fica neste endereço', () => {
-  assert.equal(linkSeguro('https://indycar-orcador.netlify.app/#/historico/o1', { base }), '/orcador/#/historico/o1');
-  assert.equal(linkSeguro('https://indycar-orcador.netlify.app/?tel=5512999990001', { base }), '/orcador/?tel=5512999990001');
-  assert.equal(linkSeguro('/orcador/#/historico/o1', { base }), '/orcador/#/historico/o1');
+  /* rodada 21: o Orçador é uma aba do app "CRM e Atendimento" (/crm/?aba=orcador) */
+  assert.equal(linkSeguro('https://indycar-orcador.netlify.app/#/historico/o1', { base }), '/crm/?aba=orcador#/historico/o1');
+  assert.equal(linkSeguro('https://indycar-orcador.netlify.app/?tel=5512999990001', { base }), '/crm/?aba=orcador&tel=5512999990001');
+  assert.equal(linkSeguro('/orcador/#/historico/o1', { base }), '/crm/?aba=orcador#/historico/o1');
   assert.equal(linkSeguro('https://indycar-agendamentos.onrender.com/crm/?lead=2', { base }), '/crm/?lead=2', 'mesmo login, sem sair para a produção');
   assert.equal(listaDeApps({ base }).find((a) => a.id === 'orcador').url, '/orcador/');
   assert.equal(listaDeApps({ base }).find((a) => a.id === 'orcador').fora, false);
@@ -24,9 +25,9 @@ test('Orçador mora na Central: o link antigo do Netlify vira /orcador/ e o de p
 
 test('cada app abre na aba nomeada dele; link do próprio Tráfego fica nesta janela', () => {
   assert.equal(abaDoLink('/crm/?lead=1', { base }), 'indycar-crm');
-  assert.equal(abaDoLink('/atendimento/?tel=1', { base }), 'indycar-atendimento');
+  assert.equal(abaDoLink(linkSeguro('/atendimento/?tel=1', { base }), { base }), 'indycar-crm', 'rodada 21: a conversa abre na aba única do app');
   assert.equal(abaDoLink('/agenda/?tel=1', { base }), 'indycar-agenda');
-  assert.equal(abaDoLink('/orcador/#/historico/o1', { base }), 'indycar-orcador');
+  assert.equal(abaDoLink(linkSeguro('/orcador/#/historico/o1', { base }), { base }), 'indycar-crm', 'rodada 21: o Orçador é uma aba do app');
   assert.equal(abaDoLink('https://indycar-patio.netlify.app/?os=1', { base }), 'indycar-patio');
   assert.equal(abaDoLink('/trafego/#/campanhas', { base }), null);
   assert.equal(nomeDaAba('trafego'), 'indycar-trafego', 'o mesmo nome que a Casa, o CRM e o Comunicar usam');
