@@ -29,7 +29,7 @@ test('R21: clique na notificação de mensagem nova traz a aba Conversas (só a 
 
 test('R21: "voltar" fecha o painel — abrir marca o histórico, fechar pelo botão desfaz, e nada apaga a marca', () => {
   assert.match(TELA, /history\.pushState\(\{ r20painel: true \}, ''\)/);
-  assert.match(TELA, /window\.addEventListener\('popstate', \(\) => \{\s*if \(!el\('r20Painel'\)\.hidden && !marcaDoPainel\(\)\) fecharPainel\(\{ historico: false \}\);/);
+  assert.ok(TELA.includes("if (!el('r20Painel').hidden && !marcaDoPainel()) fecharPainel({ historico: false });"), 'voltar com o painel aberto fecha o painel');
   assert.match(TELA, /if \(historico && marcaDoPainel\(\)\) \{ try \{ history\.back\(\); \}/);
   assert.ok(!/history\.replaceState\(null, '', location\.pathname \+ location\.search \+/.test(TELA), 'trocar de aba não apaga a marca do painel (replaceState guarda o estado)');
   assert.match(TELA, /if \(marcaDoPainel\(\)\) \{ try \{ history\.replaceState\(null, '', location\.href\); \}/, 'recarregou com o painel aberto: a marca velha sai');
@@ -101,4 +101,53 @@ test('R21 servidor: mudar a etapa (PATCH /api/leads/:id) por papel', async () =>
     for (const quem of ['semApp', 'agenda']) assert.equal((await s.req(quem, '/api/leads')).status, 403, quem);
     assert.equal((await s.req(SO_CRM.id, '/api/leads')).status, 200);
   } finally { await s.fechar(); }
+});
+
+/* ---------------- pedidos dos outros apps (contrato da frente Passagens, r8/feito/R21-passagens.md) ---------------- */
+test('R21 passagens: "&painel=1" com telefone pede o painel do funil; sem telefone fica a aba Conversas', () => {
+  const R = require('../public/r20-regras.js');
+  const e = R.lerEntrada('?aba=conversas&painel=1&atd=' + encodeURIComponent('tel=5512996830111&nome=Camila'), '');
+  assert.deepEqual(e.painel, { telefone: '12996830111', nome: 'Camila' });
+  assert.equal(e.aba, 'conversas'); assert.equal(e.limpar, true);
+  assert.equal(R.lerEntrada('?aba=conversas&atd=' + encodeURIComponent('tel=5512996830111'), '').painel, undefined, 'sem painel=1 continua a caixa de entrada');
+  const c = R.lerEntrada('?aba=conversas&painel=1&atd=' + encodeURIComponent('conversa=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), '');
+  assert.equal(c.painel, undefined); assert.equal(c.moldura, 'conversa=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  assert.equal(R.lerEntrada('?aba=conversas&painel=1&atd=' + encodeURIComponent('tel=123'), '').painel, undefined, 'telefone incompleto não abre painel');
+});
+
+test('R21 passagens: "#ir=…" é o mesmo pedido, sem recarregar (consulta + fragmento do Orçador)', () => {
+  const R = require('../public/r20-regras.js');
+  assert.equal(R.CANAL, 'indycar-crm');
+  assert.equal(R.lerNoLugar('#conversas'), null);
+  assert.equal(R.lerNoLugar(''), null);
+  assert.deepEqual(R.lerNoLugar('#ir='), { busca: '', fragmento: '' }, 'vazio = só trazer a aba para a frente');
+  const pedido = 'aba=conversas&painel=1&atd=' + encodeURIComponent('tel=12996830111');
+  const n = R.lerNoLugar('#ir=' + encodeURIComponent(pedido));
+  assert.deepEqual(n, { busca: '?' + pedido, fragmento: '' });
+  assert.equal(R.lerEntrada(n.busca, n.fragmento).painel.telefone, '12996830111');
+  const o = R.lerNoLugar('#ir=' + encodeURIComponent('aba=orcador&tel=1#/historico/11111111-1111-4111-8111-111111111111'));
+  assert.deepEqual(o, { busca: '?aba=orcador&tel=1', fragmento: '#/historico/11111111-1111-4111-8111-111111111111' });
+  assert.equal(R.lerEntrada(o.busca, o.fragmento).orcador, '?tel=1#/historico/11111111-1111-4111-8111-111111111111');
+  assert.equal(R.pedidoDoCrm(R.lerNoLugar('#ir=' + encodeURIComponent('lead=55555555-5555-4555-8555-000000000001')).busca, 'http://x.local').get('lead'), '55555555-5555-4555-8555-000000000001');
+  assert.equal(R.lerNoLugar('#ir=%E0%A4%A'), null, 'endereço quebrado não derruba nada');
+  assert.equal(R.lerNoLugar('#ir=' + 'a'.repeat(1000)), null);
+});
+
+test('R21 passagens: a tela avisa "estou aberto" no canal, lê o "#ir=" e tira a consulta da barra', () => {
+  assert.ok(TELA.includes("canal.postMessage({ tipo: 'indycar:crm-aqui', v: 1 })"));
+  assert.ok(TELA.includes("if (ev.data && ev.data.tipo === 'indycar:crm-ping') aqui();"));
+  assert.ok(TELA.includes("window.addEventListener('pagehide', () => { try { canal.postMessage({ tipo: 'indycar:crm-saiu' }); }"));
+  assert.ok(TELA.includes("window.addEventListener('hashchange', pedidoNoLugar);"));
+  assert.ok(TELA.includes("const enderecoDaAba = (aba) => location.pathname + (R.ENDERECO_DA_ABA[aba] ?"), 'o endereço da aba não leva "?…" (com consulta na barra o "#" dos outros apps recarregaria a página)');
+  assert.ok(TELA.includes('if (R.lerNoLugar(location.hash)) return;'), 'o "voltar" não engole o pedido que chega pelo "#"');
+  const css = pub('r20.css');
+  assert.ok(css.includes('@media (min-width:761px) and (max-width:1020px)'), 'entre o celular e o computador as cinco abas cabem (a aba Orçador não corta)');
+});
+
+test('R21: "abrir no CRM" da conversa embutida e "#ir=lead=…" chegam à função que abre a ficha (as camadas antigas engoliam o pedido)', () => {
+  for (const [arq, orig] of [['r13.js', '_abrirPorLink13'], ['rodada4.js', '_abrirPorLinkR3']]) {
+    const s = pub(arq);
+    assert.ok(s.includes('abrirPorLink = async function (pedido) {'), arq);
+    assert.ok(s.includes('if (pedido instanceof URLSearchParams) return ' + orig + '(pedido);'), arq);
+  }
 });

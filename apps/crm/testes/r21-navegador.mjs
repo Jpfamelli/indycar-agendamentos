@@ -443,14 +443,91 @@ async function acabamento(w, tema) {
   await s.ctx.close();
 }
 
+/* =====================================================================================================
+   7) Pedidos dos outros apps (contrato da frente Passagens): painel=1, canal "estou aberto", "#ir=" sem recarregar
+   ===================================================================================================== */
+async function passagens() {
+  const s = await abrir({ papel: 'gestor', w: 1440, tema: 'escuro' });
+  const { page } = s; const rot = '[passagens]';
+  await pronto(s);
+  conferir(`${rot} a consulta sai da barra depois de lida (/crm/?papel=… vira /crm/)`, await ate(() => page.evaluate(() => location.search === ''), 4000), await page.evaluate(() => location.href));
+  /* outra página do mesmo site faz o papel da Casa: pergunta no canal e anota as respostas */
+  const casa = await s.ctx.newPage();
+  await casa.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await casa.evaluate(() => { window.__ouvi = []; window.__canal = new BroadcastChannel('indycar-crm'); window.__canal.onmessage = (e) => window.__ouvi.push(e.data && e.data.tipo); window.__canal.postMessage({ tipo: 'indycar:crm-ping' }); });
+  conferir(`${rot} o app responde "estou aberto" quando outro app pergunta (canal indycar-crm)`, await ate(() => casa.evaluate(() => window.__ouvi.includes('indycar:crm-aqui')), 4000));
+  await page.bringToFront();
+
+  /* link inteiro com painel=1 (app fechado): abre o painel do funil daquele telefone */
+  await page.goto(`${BASE}/crm/?aba=conversas&painel=1&atd=${encodeURIComponent('tel=55' + CAMILA.tel)}`, { waitUntil: 'domcontentloaded' });
+  await pronto(s);
+  const fr = await ate(() => moldura(page, 'r20MolduraPainel'));
+  const abriu = await ate(async () => (await chatDe(fr)) === CAMILA.nome && await page.evaluate(() => !document.getElementById('r20Painel').hidden && document.getElementById('view-pipeline').classList.contains('active')), 20000);
+  const barra = await page.evaluate(() => ({ url: location.pathname + location.search + location.hash, nome: document.getElementById('r20PainelNome').textContent, etapa: document.querySelector('#r20EtapaPainel .r20-et.atual')?.textContent || '' }));
+  conferir(`${rot} /crm/?aba=conversas&painel=1&atd=tel… abre o PAINEL do funil daquele cliente (com a etapa), não a caixa de entrada`, abriu && barra.nome === CAMILA.nome && !!barra.etapa, JSON.stringify(barra));
+  conferir(`${rot} o telefone não fica na barra de endereço`, !/tel|atd|painel=/.test(barra.url), barra.url);
+  await page.evaluate(() => window.R20Tela.fecharPainel()); await espera(400);
+
+  /* app já aberto, ficha pela metade: o pedido chega pelo "#" e a página NÃO recarrega */
+  await irAba(s, 'clientes');
+  await page.evaluate(() => { window.__r21viva = 'viva-' + Math.random(); });
+  const marca = await page.evaluate(() => window.__r21viva);
+  const pedir = (consulta) => page.evaluate((c) => { location.href = location.origin + '/crm/#ir=' + encodeURIComponent(c); }, consulta);
+  await pedir('aba=conversas&painel=1&atd=' + encodeURIComponent('tel=' + CAMILA.tel));
+  const noLugar = await ate(async () => (await chatDe(fr)) === CAMILA.nome && await page.evaluate(() => !document.getElementById('r20Painel').hidden && document.getElementById('view-pipeline').classList.contains('active')), 12000);
+  const depois = await page.evaluate(() => ({ viva: window.__r21viva, url: location.pathname + location.search + location.hash }));
+  conferir(`${rot} "#ir=" com painel=1 e o app aberto: abre o painel SEM recarregar a página`, noLugar && depois.viva === marca, JSON.stringify(depois));
+  conferir(`${rot} o "#ir=…" sai da barra depois de lido (vira o "#" da aba)`, depois.url === '/crm/#funil', depois.url);
+  await page.evaluate(() => window.R20Tela.fecharPainel()); await espera(400);
+
+  await pedir('');
+  await espera(600);
+  const vazio = await page.evaluate(() => ({ viva: window.__r21viva, url: location.pathname + location.hash, aba: document.querySelector('.view.active')?.id, painel: document.getElementById('r20Painel').hidden }));
+  conferir(`${rot} "#ir=" vazio só traz a aba para a frente: nada muda na tela`, vazio.viva === marca && vazio.aba === 'view-pipeline' && vazio.painel && vazio.url === '/crm/#funil', JSON.stringify(vazio));
+
+  const idCamila = (await daCamila())[0].id;
+  await pedir('lead=' + idCamila);
+  const ficha = await ate(() => page.evaluate(() => document.getElementById('modalBg').classList.contains('open') && [...document.querySelectorAll('#modalBg input')].some((i) => String(i.value).includes('Camila'))), 8000);
+  conferir(`${rot} "#ir=lead=<id>" abre a ficha do contato, sem recarregar`, ficha && await page.evaluate((m) => window.__r21viva === m, marca));
+  await page.evaluate(() => { if (typeof fecharModal === 'function') fecharModal(); }); await espera(400);
+
+  await pedir('aba=conversas&atd=' + encodeURIComponent('tel=' + CAMILA.tel));
+  const fc = await ate(() => moldura(page, 'r20MolduraConversas'));
+  const naAba = await ate(async () => (await page.evaluate(() => document.getElementById('view-conversas').classList.contains('active'))) && (await chatDe(fc)) === CAMILA.nome, 20000);
+  conferir(`${rot} "#ir=" sem painel=1 abre a aba Conversas na conversa pedida, sem recarregar`, naAba && await page.evaluate((m) => window.__r21viva === m, marca));
+
+  await pedir('aba=orcador&tel=' + CAMILA.tel + '&nome=Camila#/historico/11111111-1111-4111-8111-111111111111');
+  const orc = await ate(() => page.evaluate(() => { const f = document.getElementById('r20MolduraOrcador'); let onde = ''; try { onde = f.contentWindow.location.href; } catch { onde = ''; } return document.getElementById('view-orcador').classList.contains('active') && /historico\/11111111/.test(onde + ' ' + f.src) && onde + ' ' + f.src; }), 10000);
+  conferir(`${rot} "#ir=aba=orcador…#/historico/<id>" abre a aba Orçador naquele orçamento, sem recarregar`, !!orc && await page.evaluate((m) => window.__r21viva === m, marca), String(orc).slice(0, 160));
+
+  /* fechar o app avisa "saí" */
+  await casa.evaluate(() => { window.__ouvi.length = 0; });
+  await page.close({ runBeforeUnload: true });
+  conferir(`${rot} ao fechar, o app avisa "saí" (os outros voltam a mandar o endereço inteiro)`, await ate(() => casa.evaluate(() => window.__ouvi.includes('indycar:crm-saiu')), 5000), JSON.stringify(await casa.evaluate(() => window.__ouvi)));
+  conferir(`${rot} zero erro de console`, !s.erros.length, s.erros.slice(0, 4).join(' ‖ '));
+  await s.ctx.close();
+
+  /* a aba Orçador inteira em telas médias (800 px cortava para "Orç") */
+  for (const w of [800, 900, 1024]) {
+    const m = await abrir({ papel: 'gestor', w, tema: 'escuro' });
+    await pronto(m); await espera(600);
+    const abas = await m.page.evaluate(() => { const n = document.querySelector('.ic-abas').getBoundingClientRect(); return [...document.querySelectorAll('.ic-abas .nav-item')].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 12), ok: r.left >= n.left - 1 && r.right <= Math.min(n.right, innerWidth) + 1 && b.scrollWidth <= b.clientWidth + 1 }; }); });
+    conferir(`[${w} px] as cinco abas aparecem inteiras no topo (a "Orçador" não corta)`, abas.length === 5 && abas.every((a) => a.ok), JSON.stringify(abas.filter((a) => !a.ok)));
+    if (w === 800) await m.page.screenshot({ path: join(SAIDA, '13-abas-800-escuro.png') });
+    conferir(`[${w} px] sem rolagem lateral`, await semRolagem(m.page));
+    await m.ctx.close();
+  }
+}
+
 try {
-  const so_ = (process.argv.find((a) => a.startsWith('--so=')) || '').slice(5);
+  const so_ =(process.argv.find((a) => a.startsWith('--so=')) || '').slice(5);
   const roda = (nome) => !so_ || so_.split(',').includes(nome);
   if (roda('moldura')) { await dentroDaMoldura(1440, 'escuro'); await dentroDaMoldura(375, 'escuro'); }
   if (roda('troca')) await trocaRapida();
   if (roda('etapa')) { await etapaPelaConversa(1440); await etapaPelaConversa(375); }
   if (roda('sessao')) await sessaoEAvisos();
   if (roda('atalho')) await atalhoAntigoEServiceWorker();
+  if (roda('passagens')) await passagens();
   if (roda('visual')) for (const [w, tema] of RAPIDO ? [[1440, 'escuro'], [375, 'escuro']] : [[1440, 'escuro'], [1440, 'claro'], [375, 'escuro'], [375, 'claro']]) await acabamento(w, tema);
 } catch (e) {
   conferir('o roteiro rodou até o fim', false, e?.stack || e);

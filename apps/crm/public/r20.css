@@ -83,3 +83,12 @@ body.r20-so-conversas .crm-cab{display:none}
 
 /* no painel ao lado do funil (computador) as sete etapas cabem em duas linhas: nenhuma fica escondida atrás da rolagem */
 @media (min-width:901px){.r20-painel .r20-etapas{flex-wrap:wrap;overflow:visible}}
+
+/* rodada 21: em telas médias (tablet, janela estreita: 761 a 1020 px) as cinco abas não cabiam ao lado do nome e a
+   última ("Orçador") aparecia cortada ("Orç"). O nome encolhe e as abas apertam um pouco: todas inteiras. */
+@media (min-width:761px) and (max-width:1020px){
+  .ic-topo{gap:8px}
+  .ic-topo .ic-nome{font-size:16px;white-space:nowrap}
+  .ic-abas{gap:0}
+  .ic-abas .nav-item{padding:0 8px;font-size:14px}
+}

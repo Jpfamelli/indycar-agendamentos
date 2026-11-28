@@ -234,7 +234,9 @@ const VER13 = {
   'funil': {aba: 'pipeline'}, 'painel': {aba: 'dashboard'}, 'hoje': {aba: 'hoje'}, 'contatos': {},
 };
 const _abrirPorLink13 = abrirPorLink;
-abrirPorLink = async function () {
+abrirPorLink = async function (pedido) {
+  /* rodada 21: pedido que não vem da barra de endereço (conversa embutida "abrir no CRM", "#ir=" dos outros apps) segue inteiro: antes se perdia aqui */
+  if (pedido instanceof URLSearchParams) return _abrirPorLink13(pedido);
   const p = new URLSearchParams(location.search), chave = String(p.get('ver') || p.get('filtro') || '').toLowerCase();
   if (!chave) return _abrirPorLink13();
   const v = VER13[chave];

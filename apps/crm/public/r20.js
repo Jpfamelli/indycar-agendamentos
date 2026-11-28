@@ -54,7 +54,8 @@
   /* Rodada 21: "voltar" (celular ou navegador) com o painel aberto fecha o painel, em vez de sair do app. O painel
      aberto é uma entrada do histórico com esta marca; fechar pelo botão desfaz a entrada. */
   const marcaDoPainel = () => { try { return !!(history.state && history.state.r20painel); } catch { return false; } };
-  const enderecoDaAba = (aba) => location.pathname + location.search + (R.ENDERECO_DA_ABA[aba] ? '#' + R.ENDERECO_DA_ABA[aba] : '');
+  /* sem "?…": com consulta na barra, o pedido dos outros apps ("/crm/#ir=…") recarregaria a página em vez de só mudar o "#" */
+  const enderecoDaAba = (aba) => location.pathname + (R.ENDERECO_DA_ABA[aba] ? '#' + R.ENDERECO_DA_ABA[aba] : '');
   if (marcaDoPainel()) { try { history.replaceState(null, '', location.href); } catch { /* sem history */ } }   // recarregou com o painel aberto: ele não volta sozinho
 
   /* ---------------- o que cada login vê ---------------- */
@@ -128,10 +129,15 @@
   /** Depois da primeira carga: lê o endereço de entrada (#conversas, links antigos do Atendimento) e abre a tela pedida. */
   function aoAbrir() {
     if (st.entradaLida) return;
-    const e = R.lerEntrada(location.search, location.hash);
+    /* rodada 21: o app pode nascer já com um pedido no "#" (outro app abriu "/crm/#ir=…" numa aba nova) */
+    const noLugar = R.lerNoLugar(location.hash);
+    const e = noLugar ? R.lerEntrada(noLugar.busca, noLugar.fragmento) : R.lerEntrada(location.search, location.hash);
     const m = modo();
-    if (e.limpar) { try { history.replaceState(null, '', location.pathname); } catch { /* sem history */ } }
+    /* a consulta sai da barra depois de lida (quem ainda precisava dela, "?lead=", "?ver=", já leu antes daqui) */
+    if (e.limpar || noLugar || location.search) { try { history.replaceState(null, '', location.pathname + (noLugar || e.limpar ? '' : location.hash)); } catch { /* sem history */ } }
     st.entradaLida = true;
+    if (noLugar && !e.aba) { const p = m.crm ? R.pedidoDoCrm(noLugar.busca, location.origin) : null; if (p) abrirPorLink(p); }
+    if (e.painel && m.conversas && m.crm) { irPara('pipeline'); verConversaDoTelefone(e.painel.telefone, e.painel.nome); setTimeout(preCarregar, 3500); return; }
     let aba = e.aba || (soConversas() ? 'conversas' : null);
     if (aba === 'conversas' && !m.conversas) aba = null;
     if (aba === 'orcador' && !m.orcador) aba = null;
@@ -147,6 +153,48 @@
     irPara(aba);
     if (aba !== 'conversas' && m.conversas) setTimeout(preCarregar, 3500);
   }
+  /* ---------------- rodada 21: pedido dos outros apps com este já aberto ("#ir=…"), sem recarregar ----------------
+     A Casa, a Agenda e o Comunicar perguntam no canal se o app está aberto; se está, mandam o pedido só no "#" da aba
+     que já existe: a página não recarrega e a ficha pela metade continua na tela. */
+  function pedidoNoLugar() {
+    const noLugar = R.lerNoLugar(location.hash);
+    if (!noLugar || !st.entradaLida || document.body.classList.contains('deslogado')) return;
+    try { history.replaceState(history.state, '', enderecoDaAba(abaAtiva())); } catch { /* sem history */ }   // o telefone não fica na barra
+    try { window.focus(); } catch { /* sem janela */ }
+    if (!noLugar.busca && !noLugar.fragmento) return;                    // "#ir=" vazio: só trazer a aba para a frente
+    const e = R.lerEntrada(noLugar.busca, noLugar.fragmento), m = modo();
+    /* ficha com mudança não salva: a pessoa decide (ficar = o pedido é deixado de lado) */
+    if (typeof modal !== 'undefined' && modal.classList.contains('open') && !fecharModal()) return;
+    if (!e.aba) { const p = m.crm ? R.pedidoDoCrm(noLugar.busca, location.origin) : null; if (p) abrirPorLink(p); return; }
+    if (typeof modalCli !== 'undefined' && modalCli.classList.contains('open')) fecharFichaCliente();
+    if (e.painel && m.conversas && m.crm) { if (abaAtiva() !== 'pipeline') irPara('pipeline'); verConversaDoTelefone(e.painel.telefone, e.painel.nome); return; }
+    if (e.aba === 'orcador' && m.orcador) { st.proximoOrcador = e.orcador || ''; fecharPainel({ focar: false }); irPara('orcador'); return; }
+    if (e.aba === 'conversas' && m.conversas) {
+      fecharPainel({ focar: false });
+      if (e.moldura && st.carregouConversas) {
+        const q = new URLSearchParams(e.moldura);
+        irPara('conversas');
+        if (q.get('aba')) falar(fConv, { tipo: 'indycar:atd-aba', aba: q.get('aba') });
+        else falar(fConv, { tipo: 'indycar:atd-abrir', conversa: q.get('conversa') || '', tel: q.get('tel') || '', nome: q.get('nome') || '' });
+      } else { if (e.moldura) st.proximaMoldura = e.moldura; irPara('conversas'); }
+      return;
+    }
+    if (e.aba && m.crm && document.querySelector('.ic-abas [data-view="' + e.aba + '"]')) irPara(e.aba);
+  }
+  window.addEventListener('hashchange', pedidoNoLugar);
+  /* "estou aberto": ao nascer, a cada pergunta, e "saí" ao fechar */
+  let canal = null;
+  if (NA_CENTRAL && typeof BroadcastChannel === 'function') {
+    try {
+      canal = new BroadcastChannel(R.CANAL);
+      const aqui = () => { try { canal.postMessage({ tipo: 'indycar:crm-aqui', v: 1 }); } catch { /* canal fechado */ } };
+      canal.onmessage = (ev) => { if (ev.data && ev.data.tipo === 'indycar:crm-ping') aqui(); };
+      aqui();
+      window.addEventListener('pagehide', () => { try { canal.postMessage({ tipo: 'indycar:crm-saiu' }); } catch { /* canal fechado */ } });
+      window.addEventListener('pageshow', (ev) => { if (ev.persisted) aqui(); });
+    } catch { canal = null; }
+  }
+
   /** As conversas carregam por trás para a aba abrir na hora e o número de não lidas aparecer no topo. */
   function preCarregar() {
     if (st.carregouConversas || !modo().conversas || document.body.classList.contains('deslogado')) return;
@@ -254,6 +302,7 @@
     if (historico && marcaDoPainel()) { try { history.back(); } catch { /* sem history */ } }   // desfaz a entrada do painel
   }
   window.addEventListener('popstate', () => {
+    if (R.lerNoLugar(location.hash)) return;   // pedido de outro app pelo "#": quem trata é o hashchange (pedidoNoLugar)
     if (!el('r20Painel').hidden && !marcaDoPainel()) fecharPainel({ historico: false });
     /* a entrada de antes do painel guarda o endereço da aba em que ele abriu: acerta para a aba de agora */
     if (!marcaDoPainel() && st.entradaLida && !/access_token|type=/.test(location.hash)) { try { history.replaceState(history.state, '', enderecoDaAba(abaAtiva())); } catch { /* sem history */ } }
