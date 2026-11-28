@@ -111,7 +111,8 @@ Quem já colou **Client ID**, **Client Secret** e **Refresh token** não precisa
 ---
 
 ## 3. Depois de ligado, o que o app faz sozinho
-- **Coleta de hora em hora** (com o piloto automático ligado; senão, pela rotina /api/cron/sync) os últimos 7 dias das duas plataformas (as plataformas corrigem números de dias passados).
+- **Coleta de hora em hora** dos últimos 7 dias das duas plataformas (as plataformas corrigem números de dias passados). Quem dispara é o agendador do banco (job `trafego-coleta` do pg_cron, que chama `/api/cron/sync`); sem esse job a coleta só roda pelo botão. Se ela atrasar 3 horas, a tela diz até quando valem os números e busca sozinha ao ser aberta.
+- Conta em outra **moeda**, fora do **horário de Brasília** ou **sem forma de pagamento**: o app avisa em Conexões e no Radar (os valores aparecem como vieram, sem conversão).
   Rodar duas vezes não duplica nada. O botão **Buscar os números agora** (Ajustes › Conexões, no pé) funciona uma vez a cada 2 minutos.
 - A **demonstração some sozinha** na primeira coleta com dado real. Dado real nunca é apagado.
 - Na Meta: conversas iniciadas, objetivo, situação (ativa, pausada) e a imagem de cada anúncio.

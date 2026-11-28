@@ -24,6 +24,7 @@ O app só **lê** das plataformas. Nenhuma rota daqui envia dado a Meta ou Googl
 |---|---|
 | `META_APP_SECRET` | segredo do app da Meta dono do token: liga o `appsecret_proof` |
 | `META_API_VERSION`, `GOOGLE_ADS_API_VERSION` | força uma versão na frente da lista |
+| `TRAFEGO_COLETA_AO_ABRIR` | `1` liga e `0` desliga a busca ao abrir a tela com a coleta atrasada (no Render já vem ligada; fora dele, desligada) |
 | `META_GRAPH_URL`, `GOOGLE_ADS_API_URL`, `GOOGLE_OAUTH_TOKEN_URL` | só para teste: apontar para `npm run mock` (`http://localhost:3411/meta`, `/google`, `/oauth/token`) |
 
 ## O que a coleta grava
@@ -125,6 +126,34 @@ A imagem do anúncio servida pelo próprio app (a tela fica com `img-src 'self'`
 para aquele anúncio, se for `https` de `*.fbcdn.net`, `*.facebook.com`, `*.cdninstagram.com`, `*.googleusercontent.com`,
 `*.ytimg.com` ou `*.gstatic.com`, sem redirecionamento, só `image/jpeg|png|webp|gif` e até 1 MB. Guarda 6 h na memória
 (até 300 imagens). `Cache-Control: private, max-age=21600`. Qualquer falha (endereço vencido, fora da lista): `404`.
+
+### `GET|POST /api/cron/sync?chave=<ADS_CRON_TOKEN>&dias=<1..90>` (a coleta de hora em hora)
+É esta rota que mantém os números em dia. **Quem chama é o pg_cron do Supabase** (job `trafego-coleta`, de hora em hora,
+pela função `public.trafego_cron_chamar('sync')`, a mesma dos jobs `trafego-cliques`, `trafego-medir` e `trafego-plano`).
+Sem esse job a coleta só roda quando alguém aperta o botão: foi o que deixou os números parados em 26/11/2026.
+```sql
+select cron.schedule('trafego-coleta', '12 * * * *', $$select public.trafego_cron_chamar('sync')$$);
+```
+A primeira chamada depois de o servidor subir busca 30 dias (cobre o tempo parado); as seguintes, 7. `dias` na consulta
+vence. Uma rodada com erro não conta como "primeira feita". O piloto automático (`TRAFEGO_AUTOMATICO=1`) também coleta
+de hora em hora, mas liga junto o radar e os relatórios por WhatsApp: o job acima não depende dele.
+
+Rede de segurança: ao abrir Campanhas ou a Visão geral com a última coleta há 3 horas ou mais, o servidor dispara a
+coleta em segundo plano (uma tentativa a cada 30 minutos) e a resposta de `GET /api/campanhas` traz
+`estado.coleta.buscando: true`.
+
+### O que `GET /api/campanhas` passou a dizer (rodada 21)
+- `estado.coleta`: `{ ligada, ultima, horas, atrasada, de, ate, coletado_ate, dias_sem_coleta, plataformas, buscando? }`.
+  `atrasada` = 3 horas ou mais sem coleta. `coletado_ate` = último dia com número. Dia depois dele sai `null` na série
+  (a tela desenha "sem dado"), nunca zero.
+- `totais` e cada campanha: `contatos_plataforma` (conversas iniciadas na Meta, conversões no Google),
+  `custo_por_contato_plataforma`, `custo_por_clique`; campanha ganha `ultimo_gasto` (dia) e `problema` (texto, quando a
+  plataforma travou a campanha: pagamento, reprovada, conta suspensa).
+- `plataformas[]`: o mesmo resumo por Meta e por Google. `buscas`: termos de busca do Google no período
+  (`termos.sem_contato { n, gasto, lista }`, `gasto_visivel`, `parte_visivel`: o Google só mostra parte das buscas).
+- A coleta guarda no texto de `integracoes_ads.ultimo_sync_status` as marcas da conta (`conta: pagamento`,
+  `moeda: USD`, `fuso: America/New_York`) quando a conta não está em real, não está no horário de Brasília ou está
+  sem forma de pagamento. Elas viram aviso em Ajustes › Conexões e no Radar.
 
 ## Rotas antigas que continuam (server.js)
 `GET/POST /api/integracoes`, `POST /api/integracoes/testar` (agora com `versao`, `expira_em`, `avisos` e conta de serviço),
