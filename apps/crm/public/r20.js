@@ -30,7 +30,7 @@
     carregouConversas: false, carregouOrcador: false, proximaMoldura: null, proximoOrcador: null,
     conversa: null,          // conversa aberta na aba Conversas: { telefone, nome, conversa }
     painel: null,            // painel do funil: { leadId, telefone, nome, deOnde }
-    painelPronto: false, zap: null, zapTimer: null, recarregar: false, entradaLida: false,
+    painelPronto: false, painelViu: false, zap: null, zapTimer: null, recarregar: false, entradaLida: false,
   };
 
   const modoDe = (p) => (p ? R.modoDaPessoa((app) => U.acessoApp(p, app).ok, NA_CENTRAL) : NADA);
@@ -41,6 +41,21 @@
   const falar = (moldura, recado) => { try { moldura.contentWindow?.postMessage(recado, location.origin); } catch { /* moldura ainda vazia */ } };
   const temaAgora = () => (document.documentElement.getAttribute('data-tema') === 'claro' ? 'claro' : 'escuro');
   const abaAtiva = () => document.querySelector('.view.active')?.id.replace('view-', '') || '';
+  /* Rodada 21: trocar o endereço de uma moldura que já carregou criava uma entrada no histórico do navegador a cada vez
+     (o "voltar" passava a andar DENTRO da moldura). location.replace troca sem empilhar; a primeira carga (moldura
+     ainda vazia) já não empilha. */
+  function navegar(moldura, endereco) {
+    try {
+      const w = moldura.contentWindow;
+      if (w && w.location && w.location.href !== 'about:blank') { w.location.replace(endereco); return; }
+    } catch { /* moldura sem documento: cai no src */ }
+    moldura.src = endereco;
+  }
+  /* Rodada 21: "voltar" (celular ou navegador) com o painel aberto fecha o painel, em vez de sair do app. O painel
+     aberto é uma entrada do histórico com esta marca; fechar pelo botão desfaz a entrada. */
+  const marcaDoPainel = () => { try { return !!(history.state && history.state.r20painel); } catch { return false; } };
+  const enderecoDaAba = (aba) => location.pathname + location.search + (R.ENDERECO_DA_ABA[aba] ? '#' + R.ENDERECO_DA_ABA[aba] : '');
+  if (marcaDoPainel()) { try { history.replaceState(null, '', location.href); } catch { /* sem history */ } }   // recarregou com o painel aberto: ele não volta sozinho
 
   /* ---------------- o que cada login vê ---------------- */
   function aplicarModo() {
@@ -71,7 +86,7 @@
   function carregarConversas() {
     if (!modo().conversas) return;
     if (!st.carregouConversas || st.proximaMoldura !== null) {
-      fConv.src = R.enderecoDaMoldura(BASE_ATD, st.proximaMoldura || '');
+      navegar(fConv, R.enderecoDaMoldura(BASE_ATD, st.proximaMoldura || ''));
       st.carregouConversas = true; st.proximaMoldura = null; st.conversa = null;
       pintarEtapaDasConversas();
     } else falar(fConv, { tipo: 'indycar:atd-aba', aba: 'conversas' });
@@ -79,7 +94,7 @@
   function carregarOrcador() {
     if (!modo().orcador) return;
     if (!st.carregouOrcador || st.proximoOrcador !== null) {
-      fOrc.src = BASE_ORC + (st.proximoOrcador || '');
+      navegar(fOrc, BASE_ORC + (st.proximoOrcador || ''));
       st.carregouOrcador = true; st.proximoOrcador = null;
     }
   }
@@ -105,8 +120,7 @@
     verChat();
     /* o endereço acompanha a aba (dá para favoritar /crm/#conversas); o "#…" do link de senha nova não é tocado */
     if (st.entradaLida && !/access_token|type=/.test(location.hash)) {
-      const nome = R.ENDERECO_DA_ABA[aba];
-      try { history.replaceState(null, '', location.pathname + location.search + (nome ? '#' + nome : '')); } catch { /* sem history */ }
+      try { history.replaceState(history.state, '', enderecoDaAba(aba)); } catch { /* sem history */ }   // rodada 21: a marca do painel aberto fica
     }
     medir();
   });
@@ -136,7 +150,7 @@
   /** As conversas carregam por trás para a aba abrir na hora e o número de não lidas aparecer no topo. */
   function preCarregar() {
     if (st.carregouConversas || !modo().conversas || document.body.classList.contains('deslogado')) return;
-    fConv.src = R.enderecoDaMoldura(BASE_ATD, '');
+    navegar(fConv, R.enderecoDaMoldura(BASE_ATD, ''));
     st.carregouConversas = true;
   }
 
@@ -216,7 +230,7 @@
   function abrirPainel(ctx) {
     if (!modo().conversas || !ctx.telefone) return;
     const painel = el('r20Painel');
-    st.painel = { ...ctx, deOnde: document.activeElement };
+    st.painel = { ...ctx, deOnde: document.activeElement }; st.painelViu = false;
     el('r20PainelNome').textContent = ctx.nome || 'Conversa';
     el('r20PainelSub').textContent = U.formatarTelefone(ctx.telefone);
     el('r20PainelFicha').hidden = !ctx.leadId || !modo().crm;
@@ -225,18 +239,25 @@
     pintarEtapaDoPainel();
     /* a moldura já aberta troca de conversa por recado (rápido); a primeira vez carrega a página só com a conversa */
     if (st.painelPronto) falar(fPainel, { tipo: 'indycar:atd-abrir', tel: ctx.telefone, nome: ctx.nome || '' });
-    else fPainel.src = R.enderecoDaMoldura(BASE_ATD, new URLSearchParams({ tel: ctx.telefone, nome: (ctx.nome || '').slice(0, 60) }).toString(), { painel: true });
+    else navegar(fPainel, R.enderecoDaMoldura(BASE_ATD, new URLSearchParams({ tel: ctx.telefone, nome: (ctx.nome || '').slice(0, 60) }).toString(), { painel: true }));
+    if (!marcaDoPainel()) { try { history.pushState({ r20painel: true }, ''); } catch { /* sem history */ } }
     medir();
     el('r20PainelFechar').focus();
   }
-  function fecharPainel({ focar = true } = {}) {
+  function fecharPainel({ focar = true, historico = true } = {}) {
     const painel = el('r20Painel');
     if (painel.hidden) return;
     const volta = st.painel?.deOnde;
     painel.hidden = true; st.painel = null;
     document.body.classList.remove('r20-com-painel');
     if (focar && volta && document.contains(volta)) { try { volta.focus(); } catch { /* elemento redesenhado */ } }
+    if (historico && marcaDoPainel()) { try { history.back(); } catch { /* sem history */ } }   // desfaz a entrada do painel
   }
+  window.addEventListener('popstate', () => {
+    if (!el('r20Painel').hidden && !marcaDoPainel()) fecharPainel({ historico: false });
+    /* a entrada de antes do painel guarda o endereço da aba em que ele abriu: acerta para a aba de agora */
+    if (!marcaDoPainel() && st.entradaLida && !/access_token|type=/.test(location.hash)) { try { history.replaceState(history.state, '', enderecoDaAba(abaAtiva())); } catch { /* sem history */ } }
+  });
   el('r20PainelFechar').addEventListener('click', () => fecharPainel());
   el('r20PainelFicha').addEventListener('click', () => { const id = st.painel?.leadId; if (id) abrirModal(id); });
   document.addEventListener('keydown', (e) => {
@@ -291,9 +312,37 @@
           const t = R.tel(d.telefone);
           st.conversa = t ? { telefone: t, nome: String(d.nome || '').slice(0, 80), conversa: d.conversa || null } : null;
           pintarEtapaDasConversas();
-        } else if (de === 'painel' && st.painel && !st.painel.nome && d.nome && R.tel(d.telefone) === st.painel.telefone) {
-          st.painel.nome = String(d.nome).slice(0, 80); el('r20PainelNome').textContent = st.painel.nome;
+        } else if (de === 'painel' && st.painel) {
+          const t = R.tel(d.telefone);
+          const mesmo = R.mesmoTelefone(t, st.painel.telefone);
+          if (d.conversa && mesmo) st.painelViu = true;
+          /* rodada 21: a conversa foi fechada lá dentro (marcada como não lida, excluída): sem lista atrás, o painel
+             ficaria em branco. Fecha junto. Só vale depois de a conversa deste painel ter aberto. */
+          if (!d.conversa && !d.semConversa) { if (st.painelViu) fecharPainel(); break; }
+          /* rodada 21: se a moldura passar para a conversa de OUTRO cliente, o topo e a etapa passam a ser os dele
+             (nunca o nome de um com a conversa de outro; mudar a etapa mexeria no cartão errado) */
+          if (d.conversa && t && !mesmo) {
+            const l = modo().crm ? R.cartaoDoTelefone(TODOS, t) : null;
+            st.painel = { ...st.painel, leadId: l?.id || null, telefone: t, nome: String(d.nome || l?.nome || '').slice(0, 80) };
+            st.painelViu = true;
+            el('r20PainelNome').textContent = st.painel.nome || 'Conversa';
+            el('r20PainelSub').textContent = U.formatarTelefone(t);
+            el('r20PainelFicha').hidden = !st.painel.leadId || !modo().crm;
+            pintarEtapaDoPainel();
+          } else if (!st.painel.nome && d.nome && mesmo) {
+            st.painel.nome = String(d.nome).slice(0, 80); el('r20PainelNome').textContent = st.painel.nome;
+          }
         }
+        break;
+      /* rodada 21: Esc com o foco dentro da conversa do painel (a moldura não deixa a tecla chegar aqui) */
+      case 'indycar:atd-fechar':
+        if (de === 'painel') fecharPainel();
+        break;
+      /* rodada 21: clique na notificação de mensagem nova com a pessoa em outra aba do app: as Conversas vêm para a frente */
+      case 'indycar:atd-mostrar':
+        if (de !== 'conversas' || !modo().conversas) break;
+        if (abaAtiva() !== 'conversas') irPara('conversas');
+        try { window.focus(); } catch { /* sem janela */ }
         break;
       case 'indycar:atd-nao-lidas': {
         if (de !== 'conversas') break;
@@ -345,8 +394,8 @@
       const agora = document.body.classList.contains('deslogado');
       if (estava && !agora && st.recarregar) {
         st.recarregar = false; st.painelPronto = false;
-        if (st.carregouConversas) fConv.src = R.enderecoDaMoldura(BASE_ATD, '');
-        if (st.painel) fPainel.src = R.enderecoDaMoldura(BASE_ATD, new URLSearchParams({ tel: st.painel.telefone }).toString(), { painel: true });
+        if (st.carregouConversas) navegar(fConv, R.enderecoDaMoldura(BASE_ATD, ''));
+        if (st.painel) navegar(fPainel, R.enderecoDaMoldura(BASE_ATD, new URLSearchParams({ tel: st.painel.telefone }).toString(), { painel: true }));
       }
       if (!estava && agora) { fecharPainel({ focar: false }); st.recarregar = st.recarregar || st.carregouConversas; }
       estava = agora;

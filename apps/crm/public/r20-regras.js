@@ -35,6 +35,13 @@
     return d.length === 10 || d.length === 11 ? d : '';
   }
 
+  /** Rodada 21: o mesmo número com e sem o 9 depois do DDD é o mesmo telefone (o WhatsApp antigo grava sem o 9). */
+  function mesmoTelefone(a, b) {
+    const x = tel(a), y = tel(b);
+    if (!x || !y) return false;
+    return x === y || (x.slice(0, 2) === y.slice(0, 2) && x.slice(-8) === y.slice(-8));
+  }
+
   /**
    * O que este login vê no app unificado. `pode(app)` responde se o perfil usa aquele app (CrmUtils.acessoApp).
    * `naCentral`: as Conversas e o Orçador são molduras de /atendimento/ e /orcador/, que só existem na Central.
@@ -153,5 +160,5 @@
     return { titulo: String(zap.titulo || 'WhatsApp parado'), situacao: s.charAt(0).toUpperCase() + s.slice(1), acao: String(zap.acao || '') };
   }
 
-  return { ABAS_DO_TOPO, ABA_DO_ENDERECO, ENDERECO_DA_ABA, AJUSTES_ATD, ABERTAS, tel, modoDaPessoa, enderecoDoOrcador, enderecoDaMoldura, lerEntrada, cartaoDoTelefone, telDoLink, pedidoDoCrm, textoZap };
+  return { ABAS_DO_TOPO, ABA_DO_ENDERECO, ENDERECO_DA_ABA, AJUSTES_ATD, ABERTAS, tel, mesmoTelefone, modoDaPessoa, enderecoDoOrcador, enderecoDaMoldura, lerEntrada, cartaoDoTelefone, telDoLink, pedidoDoCrm, textoZap };
 });

@@ -77,6 +77,8 @@ body.r20-so-conversas .crm-cab{display:none}
   body.r20-vendo-chat .ic-topo,body.r20-vendo-chat .ic-abas,body.r20-vendo-chat .r20-ajustes{display:none}
   body.r20-vendo-chat.r20-so-conversas #view-conversas .r20-barra{display:none}
   .r20-painel .btn{min-height:44px}
+  /* rodada 21: o "Desfazer" do aviso (mudou a etapa pela conversa) tinha 25 px de altura: difícil de acertar com o dedo */
+  #toastAcao{min-height:44px;min-width:44px;padding:0 12px}
 }
 
 /* no painel ao lado do funil (computador) as sete etapas cabem em duas linhas: nenhuma fica escondida atrás da rolagem */
