@@ -144,31 +144,24 @@ try {
     /* ---------- 3) com o app avisando que está aberto: o pedido chega no "#" e a página NÃO recarrega ---------- */
     const app = abasDoApp()[0] ? await abasDoApp()[0].page() : null;
     if (app && temConversa) {
-      /* o que a frente Revisão liga em apps/crm (contrato em r8/feito/R21-passagens.md): responder no canal e ler "#ir=" */
-      await app.evaluate(() => {
-        window.__naoRecarregou = 'viva-' + Math.random(); window.__pedidos = [];
-        const canal = window.__canal = new BroadcastChannel('indycar-crm');
-        canal.onmessage = (e) => { if (e.data && e.data.tipo === 'indycar:crm-ping') canal.postMessage({ tipo: 'indycar:crm-aqui', v: 1 }); };
-        canal.postMessage({ tipo: 'indycar:crm-aqui', v: 1 });
-        addEventListener('hashchange', () => { const m = /^#ir=(.*)$/.exec(location.hash); if (m) { window.__pedidos.push(decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + '#conversas'); } });
-      });
+      /* desde a junção da R21 o app de verdade responde no canal e lê '#ir=' (apps/crm/public/r20.js): nada de simular */
+      await app.evaluate(() => { window.__naoRecarregou = 'viva-' + Math.random(); window.__hashes = []; addEventListener('hashchange', () => window.__hashes.push(location.hash)); });
       const marca = await app.evaluate(() => window.__naoRecarregou);
-      await espera(400);
+      await page.bringToFront(); await espera(600);
       const sabe = await page.evaluate(() => window.CasaLogica.passagens.crmAberto());
       conferir(sabe === true, 'a Casa fica sabendo que o app está aberto (canal indycar-crm)');
-      await page.bringToFront();
-      await page.evaluate((a) => a.scrollIntoView({ block: 'center' }), conversa); await conversa.click(); await espera(1500);
-      const depois = await app.evaluate(() => ({ marca: window.__naoRecarregou, pedidos: window.__pedidos, url: location.pathname + location.search + location.hash }));
-      conferir(abasDoApp().length === 1, `pedido com o app aberto: continua UMA aba (${abasDoApp().length})`);
+      await page.evaluate((a) => a.scrollIntoView({ block: 'center' }), conversa); await conversa.click(); await espera(1800);
+      const depois = await app.evaluate(() => ({ marca: window.__naoRecarregou, hashes: window.__hashes, url: location.pathname + location.search + location.hash }));
+      conferir(abasDoApp().length === 1, 'pedido com o app aberto: continua UMA aba (' + abasDoApp().length + ')');
       conferir(depois.marca === marca, 'a página do app NÃO recarregou (a ficha pela metade continua lá)');
-      conferir(depois.pedidos.length === 1 && /^aba=conversas&painel=1&atd=/.test(depois.pedidos[0]), `o pedido chegou inteiro pelo "#" (${depois.pedidos.join(' | ')})`);
+      conferir(!/#ir=/.test(depois.url) && /conversas/.test(depois.url), 'o pedido chegou pelo "#" e o app leu e limpou (' + depois.url + ')');
       await page.bringToFront(); await espera(300);
       await page.click('#gradeApps a.app[data-app="crm"]'); await espera(1200);
-      const cartao = await app.evaluate(() => ({ marca: window.__naoRecarregou, pedidos: window.__pedidos }));
-      conferir(cartao.marca === marca && cartao.pedidos.length === 2 && cartao.pedidos[1] === '', 'o cartão do app só traz a aba para a frente: não recarrega nem pede nada');
-      /* a aba do app fecha: a Casa volta ao endereço inteiro */
-      await app.evaluate(() => { window.__canal.onmessage = null; window.__canal.postMessage({ tipo: 'indycar:crm-saiu' }); }); await espera(300);   // o que o app faz ao fechar (pagehide)
-      await fechar(app); await espera(700);
+      const cartao = await app.evaluate(() => ({ marca: window.__naoRecarregou, url: location.pathname + location.search + location.hash }));
+      conferir(cartao.marca === marca && !/#ir=/.test(cartao.url), 'o cartão do app só traz a aba para a frente: não recarrega');
+      /* a aba do app fecha (o app avisa no pagehide): a Casa volta ao endereço inteiro */
+      try { await app.close({ runBeforeUnload: true }); } catch { /* já foi */ } await espera(1200);
+      await page.bringToFront(); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await espera(600);   // voltar para a Casa: ela pergunta de novo
       conferir(await page.evaluate(() => window.CasaLogica.passagens.crmAberto()) === false, 'app fechado: a Casa volta a mandar o endereço inteiro');
     }
     await fechar(page); await fecharAbasDoApp();

@@ -79,7 +79,7 @@
         canal = new raiz.BroadcastChannel(CANAL);
         canal.onmessage = (e) => ouvir(e && e.data);
         perguntar();
-        raiz.document.addEventListener('visibilitychange', () => { if (raiz.document.visibilityState === 'visible') perguntar(); });
+        raiz.document.addEventListener('visibilitychange', () => { if (raiz.document.visibilityState === 'visible') { aqui = false; perguntar(); } });   // voltou para esta aba: o app pode ter fechado sem avisar
       } catch { canal = null; }
     }
 
