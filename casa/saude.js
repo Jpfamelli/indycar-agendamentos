@@ -16,8 +16,8 @@
   function linkDoVigia(abrir) {
     if (!abrir || !C.podeUsar(abrir.app) || !C.bases[abrir.app]) return '';
     try {
-      const url = new URL(abrir.q || '', new URL(C.bases[abrir.app], location.origin)).href;
-      return ` <a href="${C.esc(url)}" target="${C.esc(L.nomeDaAba(abrir.app))}">${C.esc(abrir.rotulo)}</a>`;
+      const url = C.passar(new URL(abrir.q || '', new URL(C.bases[abrir.app], location.origin)).href);
+      return ` <a href="${C.esc(url)}" target="${C.esc(C.abaDe(url, abrir.app))}">${C.esc(abrir.rotulo)}</a>`;
     } catch { return ''; }
   }
   function desenharVigia() {
@@ -64,7 +64,7 @@
     // rodada 9: o ponto ao lado do logo era só cor e só "title" (que o leitor de tela não lê com aria-label e o celular não mostra)
     if (topo) { topo.dataset.saude = r.tom; topo.title = r.tom === 'ok' || r.tom === 'neutro' ? '' : r.texto; topo.setAttribute('aria-label', N.rotuloDoLogo(r)); }
     $('#saudeLista').innerHTML = s.itens.map((i) => {
-      const app = i.app && C.podeUsar(i.app) ? `<a class="saude-abrir" href="${C.esc(C.bases[i.app])}" target="${C.esc(L.nomeDaAba(i.app))}">Abrir ${C.esc(L.APPS[i.app].nome)} ↗</a>` : '';
+      const app = i.app && C.podeUsar(i.app) ? `<a class="saude-abrir" href="${C.esc(C.passar(C.bases[i.app]))}" target="${C.esc(C.abaDe(C.bases[i.app], i.app))}">Abrir ${C.esc(['crm', 'atendimento'].includes(i.app) ? L.passagens.NOME : L.APPS[i.app].nome)} ↗</a>` : '';
       return `<li class="saude-item tom-${C.esc(i.tom)}" data-sistema="${C.esc(i.k)}">
         <span class="saude-ico" aria-hidden="true">${i.ico}</span>
         <span class="saude-corpo"><b>${C.esc(i.nome)}</b> <span class="saude-estado">${C.esc(TOM_ROTULO[i.tom] || '')}</span>

@@ -370,7 +370,7 @@ test('Casa: a grade desenha o Tráfego por último e a página pede os arquivos 
   const html = lerCasa('index.html');
   assert.ok(Number(/\/casa\/logica\.js\?v=(\d+)/.exec(html)[1]) >= 5, 'logica.js com versão nova no endereço');
   assert.ok(Number(/\/casa\/casa\.js\?v=(\d+)/.exec(html)[1]) >= 6, 'casa.js com versão nova no endereço');
-  assert.match(html, /Um login só para Agenda, Atendimento, CRM, Comunicar, Tráfego, Pátio e Orçador\./);
+  assert.match(html, /Um login só para Agenda, CRM e Atendimento, Comunicar, Tráfego e Pátio\./);
 });
 
 /* ------------------- revisão de regressão (19/11): entrar pela Casa e voltar ao Tráfego ------------------- */

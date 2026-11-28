@@ -97,7 +97,7 @@
     return `<section class="r6-faixa" aria-label="Orçamentos aprovados esperando horário">
       <header><h2>🧾 Aprovados esperando horário <em class="tab-num">${itens.length}</em></h2>
         <span class="muted">o cliente já disse sim, falta marcar</span>
-        <a href="${esc(IndyCarApps.url('orcador', '#/historico'))}" class="r6-mais">Abrir o Orçador ↗</a></header>
+        <a href="${esc(IndyCarApps.url('orcador', '#/historico'))}" class="r6-mais">Abrir os orçamentos ↗</a></header>
       <ul>${itens.map((x, i) => `<li class="r6-linha r6-linha-acao">
           <span class="r6-a"><b>${esc(x.numero_rotulo)}</b> ${esc(x.cliente_nome || 'Cliente')}${x.veiculo ? ' · ' + esc(x.veiculo) : ''}</span>
           <span class="r6-b">${x.total > 0 ? esc(reais(x.total)) : ''} <a class="btn mini" href="${esc(x.abrir)}">Abrir</a>

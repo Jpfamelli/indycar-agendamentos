@@ -187,7 +187,9 @@
       return s ? '?' + s : '';
     };
     const out = {};
-    if (t) out.atendimento = ORIGEM_ATENDIMENTO + q([['tel', t]]);
+    /* rodada 21: dentro da Central a conversa abre no app "CRM e Atendimento" (apps.js › passar) */
+    const passar = (u) => (root.IndyCarApps && typeof root.IndyCarApps.passar === 'function' ? root.IndyCarApps.passar(u) : u);
+    if (t) out.atendimento = passar(ORIGEM_ATENDIMENTO + q([['tel', t]]));
     if (t || cid) {
       out.crm = ORIGEM_CRM + q([['cliente', cid], ['tel', t]]);
       out.comunicar = ORIGEM_COMUNICAR + q([['cliente', cid], ['tel', t]]);

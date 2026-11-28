@@ -21,7 +21,8 @@ const ORIGEM = 'https://central.exemplo/';
 
 test('Casa: o Tráfego abre na aba indycar-trafego (o mesmo nome do CRM, do Comunicar e do Tráfego); os outros, indycar-<app>', () => {
   assert.equal(L.nomeDaAba('ads'), 'indycar-trafego');
-  for (const k of ['agenda', 'crm', 'atendimento', 'comunicar', 'orcador', 'patio']) assert.equal(L.nomeDaAba(k), 'indycar-' + k);
+  for (const k of ['agenda', 'crm', 'comunicar', 'orcador', 'patio']) assert.equal(L.nomeDaAba(k), 'indycar-' + k);
+  assert.equal(L.nomeDaAba('atendimento'), 'indycar-crm', 'rodada 21: as conversas moram no app CRM e Atendimento, numa aba só');
 });
 
 test('Casa: link do Orçador no Netlify (banco) vira /orcador/; a ficha não perde mais o "Novo orçamento" nem os orçamentos', () => {
@@ -62,11 +63,11 @@ test('Agenda: caminhoQueNaoEPagina separa arquivo oculto, nome com ponto e pasta
   for (const p of ['/', '/hoje', '/agenda/semana', '/qualquer-tela']) assert.equal(S.caminhoQueNaoEPagina(p), false, p);
 });
 
-test('Agenda (tela, na Central): link do Orçador no Netlify abre o mesmo orçamento em /orcador/, na aba indycar-orcador', async () => {
+test('Agenda (tela, na Central): link do Orçador no Netlify abre o mesmo orçamento na aba Orçador do app (rodada 21); a recepção segue em /orcador/', async () => {
   const vm = await import('node:vm');
   const { readFileSync } = await import('node:fs');
   const abertas = [];
-  const ctx = { location: new URL('https://central.exemplo/agenda/'), URL, open: (u, n) => { abertas.push([u, n]); return { focus() {} }; } };
+  const ctx = { location: new URL('https://central.exemplo/agenda/'), URL, URLSearchParams, open: (u, n) => { abertas.push([u, n]); return { focus() {} }; } };
   ctx.globalThis = ctx;
   vm.runInNewContext(readFileSync(new URL('../public/apps.js', import.meta.url), 'utf8'), ctx);
   const A = ctx.IndyCarApps;
@@ -75,7 +76,12 @@ test('Agenda (tela, na Central): link do Orçador no Netlify abre o mesmo orçam
   assert.equal(A.appDoLink('/orcador/#/historico/' + ID), 'orcador', 'o link que o servidor monta na Central');
   A.abrir('https://indycar-orcador.netlify.app/#/historico/' + ID);
   A.abrir('/crm/?tel=1');
-  assert.deepEqual(abertas, [['https://central.exemplo/orcador/#/historico/' + ID, 'indycar-orcador'], ['/crm/?tel=1', 'indycar-crm']]);
+  /* rodada 21: o Orçador é uma aba do app "CRM e Atendimento", que mora numa aba só do navegador */
+  assert.deepEqual(abertas, [['https://central.exemplo/crm/?aba=orcador#/historico/' + ID, 'indycar-crm'], ['https://central.exemplo/crm/?tel=1', 'indycar-crm']]);
+  abertas.length = 0;
+  A.quemEntraNoApp(() => false);   // recepção: não entra no app, o Orçador abre sozinho como antes
+  A.abrir('https://indycar-orcador.netlify.app/#/historico/' + ID);
+  assert.deepEqual(abertas, [['https://central.exemplo/orcador/#/historico/' + ID, 'indycar-orcador']]);
   assert.equal(A.naCentral('https://indycar-patio.netlify.app/?os=1'), 'https://indycar-patio.netlify.app/?os=1');
 });
 

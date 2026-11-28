@@ -77,6 +77,13 @@
     if (ev.defaultPrevented || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
     const a = ev.target && ev.target.closest && ev.target.closest('a[href][target="_blank"]');
     if (!a) return;
+    /* rodada 21: conversa, contato e orçamento abrem na aba única do app "CRM e Atendimento" (sem recarregar se ela já existe) */
+    const A = root.IndyCarApps;
+    if (A && A.noAppUnificado && A.noAppUnificado(a.href)) {
+      ev.preventDefault();
+      if (!A.abrir(a.href)) { try { root.location.assign(A.passar(a.href)); } catch { /* bloqueado */ } }
+      return;
+    }
     const nome = nomeDaAba(a.href, root.IndyCarApps && root.IndyCarApps.appDoLink);
     if (!nome) return;
     ev.preventDefault();
@@ -117,7 +124,7 @@
       // 🔗 conversa do cliente no Atendimento (aba nomeada pelo clique global)
       const conv = a.telefone && root.Planejamento && Planejamento.links(a).atendimento;
       if (conv && !$('.qd-conversa', acoes) && VIVO.has(a.status)) {
-        acoes.insertAdjacentHTML('beforeend', `<a class="btn mini qd-conversa" href="${esc(conv)}" target="_blank" rel="noopener" title="Abrir a conversa deste cliente no Atendimento">${typeof svg === 'function' ? svg(I.wa) : ''} Conversa</a>`);
+        acoes.insertAdjacentHTML('beforeend', `<a class="btn mini qd-conversa" href="${esc(conv)}" target="_blank" rel="noopener" title="Abrir a conversa deste cliente em CRM e Atendimento">${typeof svg === 'function' ? svg(I.wa) : ''} Conversa</a>`);
       }
     }
   }

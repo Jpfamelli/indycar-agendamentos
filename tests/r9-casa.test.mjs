@@ -168,7 +168,7 @@ test('textos da tela: sem travessão e sem "lead" (palavra que a oficina não us
   }
   assert.deepEqual(ruins, []);
   assert.match(semComentarios(ler('painel.js')), /'contatos sem responsável'/);   // R13C: mesma regra e nome do CRM
-  assert.equal(L.GRUPOS_BUSCA.find((g) => g.k === 'leads').nome, 'Contatos (CRM)');
+  assert.equal(L.GRUPOS_BUSCA.find((g) => g.k === 'leads').nome, 'Contatos (funil)');   // rodada 21: CRM sozinho não é mais nome de app
 });
 
 test('"não sei" não vira traço nem zero: cartão de app sem número esconde o número (rodada 11)', () => {

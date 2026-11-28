@@ -63,7 +63,7 @@
       ${r.valor > 0 ? '' : '<p class="mes-apoio">Ainda nenhum serviço fechado com valor neste mês.</p>'}
       ${metaHtml}
       ${conta.length ? `<dl class="mes-conta">${conta.join('')}</dl>` : ''}
-      ${r.semValor > 0 ? `<p class="mes-apoio">${r.semValor} ${r.semValor === 1 ? 'fechamento desta semana está' : 'fechamentos desta semana estão'} sem valor: o faturamento real é maior. <a class="link" href="${C.esc(C.bases.crm + '?ver=sem-valor')}" target="${C.esc(L.nomeDaAba('crm'))}">Lançar no CRM</a></p>` : ''}
+      ${r.semValor > 0 ? `<p class="mes-apoio">${r.semValor} ${r.semValor === 1 ? 'fechamento desta semana está' : 'fechamentos desta semana estão'} sem valor: o faturamento real é maior. <a class="link" href="${C.esc(C.bases.crm + '?ver=sem-valor')}" target="${C.esc(L.nomeDaAba('crm'))}">Lançar no funil</a></p>` : ''}
       ${editando ? formulario(r.meta) : `<p class="mes-pe"><button type="button" class="btn-link" data-mes-meta>${r.meta ? 'mudar a meta' : 'definir a meta do mês'}</button></p>`}`;
     /* a CSP da Casa não deixa style="" no HTML: a largura da barra entra pelo CSSOM */
     corpo.querySelectorAll('[data-w]').forEach((e) => { e.style.width = Number(e.dataset.w) + '%'; });

@@ -22,8 +22,8 @@ const CONTA_LS_ERROS = 'indycar_agenda_erros_login';
 /* Endereços dos apps: UM lugar só (apps.js › IndyCarApps; a Central redefine). Sem ele, a reserva abaixo. */
 const CONTA_APPS = (() => {
   const base = {
-    atendimento: { nome: 'Atendimento', desc: 'Conversas do WhatsApp', url: 'https://indycar-atendimento.onrender.com' },
-    crm:         { nome: 'CRM', desc: 'Leads e funil de vendas', url: 'https://indycar-crm.onrender.com' },
+    atendimento: { nome: 'CRM e Atendimento', desc: 'Conversas, funil e clientes', url: 'https://indycar-atendimento.onrender.com' },
+    crm:         { nome: 'CRM e Atendimento', desc: 'Conversas, funil e clientes', url: 'https://indycar-crm.onrender.com' },
     agenda:      { nome: 'Agenda', desc: 'Horários da oficina', url: 'https://indycar-agendamentos.onrender.com' },
     comunicar:   { nome: 'Comunicar', desc: 'Lembretes e pós-venda', url: 'https://indycar-posvenda.onrender.com' },
     orcador:     { nome: 'Orçador', desc: 'Orçamentos', url: 'https://indycar-orcador.netlify.app' },
@@ -287,7 +287,10 @@ async function contaExigirMfa() {
 /* Sem a Agenda nos apps da pessoa: mostra para onde ela pode ir. */
 function contaTelaSemAcesso(perfil) {
   const lista = document.getElementById('semAcessoApps');
-  const apps = (perfil?.apps || []).filter((a) => a !== 'agenda' && CONTA_APPS[a]?.url);
+  /* rodada 21: CRM, Atendimento e Orçador são um app só: uma linha, não três */
+  const todos = (perfil?.apps || []).filter((a) => a !== 'agenda' && CONTA_APPS[a]?.url);
+  const noApp = todos.some((a) => a === 'crm' || a === 'atendimento');
+  const apps = todos.filter((a, i) => !(a === 'atendimento' && todos.includes('crm')) && !(a === 'orcador' && noApp) && todos.indexOf(a) === i);
   lista.innerHTML = apps.length
     ? apps.map((a) => `<a class="eco-item" href="${esc(CONTA_APPS[a].url)}"><span class="eco-txt"><b>${esc(CONTA_APPS[a].nome)}</b>
         <small>${esc(CONTA_APPS[a].desc)}</small></span><span class="eco-seta" aria-hidden="true">↗</span></a>`).join('')
@@ -313,7 +316,7 @@ async function contaPortaoDoPerfil(perfil) {
 /** Volta do e-mail de "esqueci a senha" (evento PASSWORD_RECOVERY do Supabase). */
 async function contaRecuperacao() {
   await contaTelaNovaSenha({ titulo: 'Escolha a senha nova',
-    texto: 'Você abriu o link de recuperação. A senha nova vale na Agenda, no CRM e no Atendimento.' });
+    texto: 'Você abriu o link de recuperação. A senha nova vale em todos os apps da IndyCar.' });
   try { history.replaceState(null, '', location.pathname); } catch { /* ok */ }
   location.reload();
 }
@@ -557,7 +560,7 @@ function contaModalSenha() {
   openModal(`
     <div class="modal-head"><h2>${svg(I.cadeado)} Trocar senha</h2><button class="modal-close" data-acao="fechar-modal" aria-label="Fechar">×</button></div>
     <div class="modal-body">
-      <p class="info-campo">É o mesmo login da Agenda, do CRM e do Atendimento: a senha nova vale em todos. Mínimo de 8 caracteres.</p>
+      <p class="info-campo">É o mesmo login de todos os apps da IndyCar: a senha nova vale em todos. Mínimo de 8 caracteres.</p>
       <div class="field"><label for="ms_s1">Nova senha</label><span class="campo-senha"><input id="ms_s1" type="password" minlength="8" autocomplete="new-password">
         <button type="button" class="ver-senha" data-ver-senha aria-label="Mostrar senha" aria-pressed="false">Mostrar</button></span></div>
       <div class="field"><label for="ms_s2">Repetir a nova senha</label><input id="ms_s2" type="password" minlength="8" autocomplete="new-password"></div>

@@ -41,7 +41,8 @@ const state = { route:'inicio', empresa:{}, consultores:[] };
 /* RODADA 5 (preparação da Central): a raiz DESTE app ("/" sozinho, "/agenda/" sob a
    Central). Todo fetch e todo link interno sai daqui — nada mais começa com "/". */
 const RAIZ = window.IndyCarApps ? IndyCarApps.raiz() : '/';
-const urlDoApp = (app, caminho) => (window.IndyCarApps ? IndyCarApps.url(app, caminho) : null);
+/* rodada 21: conversa e orçamento saem apontando para dentro do app "CRM e Atendimento" (apps.js › passar) */
+const urlDoApp = (app, caminho) => (window.IndyCarApps ? IndyCarApps.passar(IndyCarApps.url(app, caminho)) : null);
 /* LINK DE ENTRADA do ecossistema: o Atendimento, o CRM e o Comunicar abrem a
    Agenda com ?tel=<dígitos> (às vezes &cliente=<uuid>). Lido UMA vez aqui e
    tirado da barra de endereço na hora — o telefone não fica no histórico do
@@ -456,7 +457,7 @@ function corpoDoCartao(a, agora, botoes) {
 function linkConversa(a) {
   const l = window.Planejamento ? Planejamento.links(a) : {};
   return l.atendimento ? `<a class="act ico" href="${esc(l.atendimento)}" target="_blank" rel="noopener"
-      title="Abrir a conversa no Atendimento" aria-label="Abrir a conversa de ${esc(a.cliente_nome)} no Atendimento">${svg(I.wa)}</a>` : '';
+      title="Abrir a conversa em CRM e Atendimento" aria-label="Abrir a conversa de ${esc(a.cliente_nome)} em CRM e Atendimento">${svg(I.wa)}</a>` : '';
 }
 
 /* Os três desfechos de uma visita (pedido do dono), sempre na mesma ordem:
@@ -471,10 +472,10 @@ function appointmentCard(a, opts) {
   return corpoDoCartao(a, o.agora || agoraSP(), `
         ${o.comChegada ? `<button class="act chegou-dia" type="button" data-act="compareceu">${svg(I.check)} Chegou</button>` : ''}
         <button class="act green solido" data-act="concluido"
-                title="Veio e fez o serviço: sai do Início e vai para o CRM como Concluído">${svg(I.check)} Veio e fechou</button>
+                title="Veio e fez o serviço: sai do Início e vai para o funil como Concluído">${svg(I.check)} Veio e fechou</button>
         <button class="act red" data-act="nao_veio">${svg(I.x)} Não veio</button>
         <button class="act orange" data-act="nao_fechou"
-                title="Veio, mas não fechou o serviço: vai para o CRM como Não fechou">${svg(I.flag)} Veio e não fechou</button>
+                title="Veio, mas não fechou o serviço: vai para o funil como Não fechou">${svg(I.flag)} Veio e não fechou</button>
         <span class="act-fim">
         ${podePedirConfirmacao(a) ? `<button class="act ico pedir-conf" data-act="confirmar" title="Pedir confirmação ao cliente (link pelo WhatsApp)" aria-label="Pedir confirmação de ${esc(a.cliente_nome)}">${svg(I.check)}</button>` : ''}
         ${linkConversa(a)}
@@ -559,8 +560,8 @@ function sairDoCartao(card) {
 }
 
 const RECADO_DESFECHO = {
-  concluido:  (n, v) => `${n}: veio e fechou${v ? ', ' + P.reais(v) : ''}, foi para o CRM como Concluído`,
-  nao_fechou: (n) => `${n}: veio e não fechou, registrado no CRM`,
+  concluido:  (n, v) => `${n}: veio e fechou${v ? ', ' + P.reais(v) : ''}, foi para o funil como Concluído`,
+  nao_fechou: (n) => `${n}: veio e não fechou, registrado no funil`,
 };
 
 /* ---------------------------------------------------------------------------
@@ -584,7 +585,7 @@ function pedirValorAoFechar(id, nome, servico) {
             <input id="vf_valor" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="vf_dica vf_erro"></div></div>
         <p class="aviso-campo" id="vf_erro" role="alert" hidden>${svg(I.alerta)} <span></span></p>
         <div class="sugestoes" id="vf_sug" aria-live="polite"><span class="muted">Procurando uma sugestão…</span></div>
-        <small class="muted" id="vf_dica">Vai para o faturamento do CRM. Sem valor, o gestor completa depois em Pendências.</small>
+        <small class="muted" id="vf_dica">Vai para o faturamento do funil. Sem valor, o gestor completa depois em Pendências.</small>
       </div>
       <div class="modal-foot">
         <button class="btn" id="vf_sem" aria-label="Não sei agora. Fechar sem valor">Não sei agora</button>
@@ -699,7 +700,7 @@ async function marcarDesfecho(card, id, act) {
     const podeDesfazer = anterior && anterior !== act && anterior !== 'nao_veio' && STATUS_LABEL[anterior];
     // sem lead_id (agendamento sem telefone → sem cliente → sem lead) nada foi para o CRM
     const recado = r.lead_id ? RECADO_DESFECHO[act](nome, valor)
-      : `${nome}: ${act === 'concluido' ? 'veio e fechou' : 'veio e não fechou'}, marcado aqui (sem ficha no CRM: agendamento sem telefone)`;
+      : `${nome}: ${act === 'concluido' ? 'veio e fechou' : 'veio e não fechou'}, marcado aqui (sem ficha no funil: agendamento sem telefone)`;
     toast(recado, 'ok', podeDesfazer ? { acao: { rotulo:'Desfazer', fn: async () => {
       await api('PATCH', `/agendamentos/${id}/status`, { status: anterior });
       toast(`Desfeito · ${nome} voltou para "${STATUS_LABEL[anterior]}"`);
@@ -867,7 +868,7 @@ function grupoDoDia(a) {
 const vazio = (ico, titulo, texto) =>
   `<div class="vazio"><div class="vazio-ico">${svg(ico)}</div><b>${titulo}</b><p>${texto}</p></div>`;
 const VAZIO_HOJE = {                       // Início (quem fecha a venda)
-  agendados: [I.relogio, 'Ninguém esperando', 'Nenhum horário de hoje aguardando. Quem já teve desfecho está no CRM.'],
+  agendados: [I.relogio, 'Ninguém esperando', 'Nenhum horário de hoje aguardando. Quem já teve desfecho está no funil.'],
   oficina:   [I.chave, 'Ninguém na oficina', 'Quem chega e ainda não tem desfecho aparece aqui.'],
   faltaram:  [I.check, 'Nenhuma falta marcada hoje', 'Quem for marcado como "Não veio" fica aqui, para remarcar.'],
 };
@@ -1236,7 +1237,7 @@ function statCard(cls, num, lbl, ico, mini = false) {
 function htmlDaAgenda(lista, agora, buscando) {
   if (!lista.length) return buscando
     ? vazio(I.search, 'Nada encontrado', 'Tente pelo nome, pela placa ou pelo telefone.')
-    : vazio(I.calendar, 'Agenda limpa', 'Nenhum horário pendente. Quem já veio está no CRM.');
+    : vazio(I.calendar, 'Agenda limpa', 'Nenhum horário pendente. Quem já veio está no funil.');
   let html = '', secao = null, dia = null;
   for (const a of porProximidade(lista, agora)) {
     if (a.secao !== secao) {
@@ -1528,7 +1529,7 @@ async function renderPendencias(opts = {}) {
     </div>` : ''}
     <div class="panel">
       <div class="panel-head"><h2>${svg(I.money)} Concluídos sem valor</h2>
-        <span class="panel-sub">últimos ${esc(vals.dias)} dias · o valor vai para o faturamento do CRM</span>
+        <span class="panel-sub">últimos ${esc(vals.dias)} dias · o valor vai para o faturamento do funil</span>
         <span class="panel-sub" id="pdTotal" aria-live="polite">${state._preenchidoSessao ? 'preenchido agora: ' + esc(P.reais(state._preenchidoSessao)) : ''}</span></div>
       ${itens.length ? `<div class="tabela-rolagem" tabindex="0" role="region" aria-label="Tabela, role de lado para ver tudo"><table class="table tabela-valores"><thead><tr>
           <th scope="col">Quando</th><th scope="col">Cliente</th><th scope="col">Serviço</th><th scope="col">Valor</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
@@ -1568,7 +1569,7 @@ async function renderPendencias(opts = {}) {
       const r = await api('PUT', `/agendamentos/${id}/valor`, { valor: v });
       state._preenchidoSessao += v;
       $('#pdTotal').textContent = 'preenchido agora: ' + P.reais(state._preenchidoSessao);
-      toast(`${P.reais(v)} salvo${r.lead_atualizado ? ', o CRM já conta no faturamento' : ''}`);
+      toast(`${P.reais(v)} salvo${r.lead_atualizado ? ', o funil já conta no faturamento' : ''}`);
       // vai para o próximo campo sem precisar de mouse
       const prox = tr?.nextElementSibling?.querySelector('[data-valor]');
       if (tr) { tr.classList.add('saindo-linha'); setTimeout(() => tr.remove(), 300); }
@@ -1941,7 +1942,7 @@ async function contextoDoCliente(box, o = {}) {
   const links = P.links({ telefone: tel, cliente_id: cid });
   const htmlLinks = Object.keys(links).length ? `<div class="eco-links" aria-label="Abrir em outro app">
       ${links.atendimento ? `<a class="btn mini" href="${esc(links.atendimento)}" target="_blank" rel="noopener">${svg(I.wa)} Abrir conversa</a>` : ''}
-      ${links.crm ? `<a class="btn mini" href="${esc(links.crm)}" target="_blank" rel="noopener">${svg(I.flag)} CRM</a>` : ''}
+      ${links.crm ? `<a class="btn mini" href="${esc(links.crm)}" target="_blank" rel="noopener">${svg(I.flag)} Contato</a>` : ''}
       ${links.comunicar ? `<a class="btn mini" href="${esc(links.comunicar)}" target="_blank" rel="noopener">${svg(I.send)} Comunicar</a>` : ''}
     </div>` : '';
   if (!cid && tel.length < 10) { box.innerHTML = ''; return; }
@@ -2004,11 +2005,11 @@ async function bloco360(box, tel, chave, pai) {
   const s = r.resumo || {};
   const linkApp = (app, caminho) => urlDoApp(app, caminho);
   const chips = [];
-  if (r.conversa) chips.push(`<a class="badge-pill bp-blue" href="${esc(linkApp('atendimento', r.conversa.link || `?tel=${tel}`))}" target="_blank" rel="noopener" title="Abrir a conversa no Atendimento">${svg(I.wa)} conversa${r.conversa.aguardando_consultor ? ' · aguardando consultor' : ''}${r.conversa.etapa ? ' · ' + esc(r.conversa.etapa) : ''}</a>`);
+  if (r.conversa) chips.push(`<a class="badge-pill bp-blue" href="${esc(linkApp('atendimento', r.conversa.link || `?tel=${tel}`))}" target="_blank" rel="noopener" title="Abrir a conversa em CRM e Atendimento">${svg(I.wa)} conversa${r.conversa.aguardando_consultor ? ' · aguardando consultor' : ''}${r.conversa.etapa ? ' · ' + esc(r.conversa.etapa) : ''}</a>`);
   const naOficina = (r.patio || []).find(o => o.etapa && !['entregue', 'cancelado'].includes(o.etapa));
   if (naOficina) chips.push(`<a class="badge-pill bp-orange" href="${esc(linkApp('patio', naOficina.link || `?os=${naOficina.id}`))}" target="_blank" rel="noopener" title="Abrir a ordem no Pátio">${svg(ICO_PATIO)} no pátio: ${esc(ETAPA_PATIO_ROTULO[naOficina.etapa] || naOficina.etapa)}${naOficina.numero ? ' · OS ' + esc(naOficina.numero) : ''}${naOficina.extras_pendentes ? ' · ' + naOficina.extras_pendentes + ' p/ aprovar' : ''}</a>`);
   const leadsAbertos = (r.leads || []).filter(l => !['concluido', 'perdido'].includes(l.status));
-  if (leadsAbertos.length) chips.push(`<a class="badge-pill bp-purple" href="${esc(linkApp('crm', leadsAbertos[0].link || `?tel=${tel}`))}" target="_blank" rel="noopener" title="Abrir no CRM">${svg(I.flag)} no CRM${leadsAbertos.length > 1 ? ` (${leadsAbertos.length})` : ''} · ${esc(leadsAbertos[0].status || 'em aberto')}</a>`);
+  if (leadsAbertos.length) chips.push(`<a class="badge-pill bp-purple" href="${esc(linkApp('crm', leadsAbertos[0].link || `?tel=${tel}`))}" target="_blank" rel="noopener" title="Abrir o contato em CRM e Atendimento">${svg(I.flag)} no funil${leadsAbertos.length > 1 ? ` (${leadsAbertos.length})` : ''} · ${esc(leadsAbertos[0].status || 'em aberto')}</a>`);
   const orcs = r.orcamentos || [];
   if (orcs.length) chips.push(`<span class="badge-pill bp-gray" title="${esc(orcs.slice(0, 3).map(o => `nº ${o.numero ?? '?'} · ${o.status ?? ''}`).join(' · '))}">${svg(I.money)} ${orcs.length} ${orcs.length === 1 ? 'orçamento' : 'orçamentos'}${orcs[0]?.status ? ' · último ' + esc(orcs[0].status) : ''}</span>`);
   if (s.tarefas_abertas) chips.push(`<span class="badge-pill bp-orange">${svg(I.check)} ${s.tarefas_abertas} ${s.tarefas_abertas === 1 ? 'tarefa aberta' : 'tarefas abertas'}</span>`);
@@ -2027,7 +2028,7 @@ async function bloco360(box, tel, chave, pai) {
     </div>`;
   det.innerHTML = `<summary>${svg(I.flag)} Visão 360 <span class="muted">· o que os outros apps sabem</span></summary>
     <div class="f360">${resumo}
-      ${chips.length ? `<div class="f360-chips">${chips.join('')}</div>` : '<p class="muted">Sem conversa, contato no CRM, orçamento ou passagem pelo pátio.</p>'}
+      ${chips.length ? `<div class="f360-chips">${chips.join('')}</div>` : '<p class="muted">Sem conversa, contato no funil, orçamento ou passagem pelo pátio.</p>'}
       ${ultimoEnvio ? `<ul class="f360-lista"><li><small>Comunicar:</small> ${esc(rotuloTipoEnvio(ultimoEnvio.tipo))} <small>${esc(dataCurtaBR(ultimoEnvio.enviado_em || ultimoEnvio.enviar_em || ultimoEnvio.created_at))} · ${esc(ultimoEnvio.status || '')}</small>${ultimoEnvio.resposta ? ` <small>· respondeu: “${esc(String(ultimoEnvio.resposta).slice(0, 80))}”</small>` : ''}</li></ul>` : ''}
       ${s.carro_na_oficina && !naOficina ? '<small class="muted">carro na oficina</small>' : ''}
     </div>`;
@@ -2377,7 +2378,7 @@ window.openAgendamentoModal = async function(id, pre = {}){
       <div class="grid2">
         <div class="field"><label for="f_nome">Cliente *</label><input id="f_nome" value="${esc(a.cliente_nome)}" autocomplete="off"></div>
         <!-- Telefone em DESTAQUE: sem ele o cliente não recebe lembrete nem pós-venda e
-             o CRM não liga a ficha (92 dos 159 agendamentos nasceram assim). -->
+             o funil não liga a ficha (92 dos 159 agendamentos nasceram assim). -->
         <div class="field destaque"><label for="f_tel">Telefone (WhatsApp)</label>
           <div class="campo-com-botao">
             <input id="f_tel" type="tel" inputmode="tel" value="${esc(a.telefone)}" placeholder="(12) 99999-9999" autocomplete="off">
@@ -2388,7 +2389,7 @@ window.openAgendamentoModal = async function(id, pre = {}){
           <input type="hidden" id="f_cli" value="${esc(a.cliente_id || '')}">
         </div>
       </div>
-      <p class="aviso-campo" id="f_semtel" hidden>${svg(I.alerta)} <span>Sem telefone este cliente não recebe lembrete nem pós-venda, e não entra no CRM.</span></p>
+      <p class="aviso-campo" id="f_semtel" hidden>${svg(I.alerta)} <span>Sem telefone este cliente não recebe lembrete nem pós-venda, e não entra no funil.</span></p>
       <div id="f_ficha">${a.cliente_id ? '<div class="ficha-mini carregando"><span class="skel" style="height:12px;width:60%"></span></div>' : ''}</div>
       <div class="grid2">
         <div class="field"><label for="f_veic">Carro</label><input id="f_veic" value="${esc(a.veiculo)}" placeholder="Ônix"></div>
@@ -2863,7 +2864,7 @@ function cartaoRecepcao(a, agora) {
   const rel = quandoRel(a, agora);
   const carro = [a.veiculo, a.placa].filter(Boolean).map(esc).join(' · ');
   let botoes;
-  if (g === 'resolvidos') botoes = `<span class="rec-nota">${svg(I.cadeado)} Atendimento já registrou o desfecho</span>`;
+  if (g === 'resolvidos') botoes = `<span class="rec-nota">${svg(I.cadeado)} A equipe já registrou o desfecho</span>`;
   else if (g === 'oficina') botoes = `<span class="rec-nota ok">${svg(I.check)} Chegou</span>`
     + (['compareceu', 'em_atendimento'].includes(a.status) ? `<button type="button" class="rec-btn rec-entrada" data-marca="entrada" title="Abre a entrada pronta no Pátio (checklist, fotos e assinatura)">🔧 Dar entrada</button>` : '')
     + (a.status === 'compareceu' ? `<button type="button" class="rec-btn rec-desfazer" data-marca="desfazer" data-antes="${a.confirmado ? 'confirmado' : 'aguardando'}">Desfazer chegada</button>` : '');
@@ -3324,7 +3325,7 @@ function pintarContagens(c) {
   // chips do Início (só o gestor recebe esses números do servidor)
   const box = $('#chipsGestor'); if (!box) return;
   const chips = [];
-  if (c?.semValor) chips.push(`<button type="button" class="chip-aviso chip-valor" data-ir="pendencias" title="Serviços concluídos sem o valor: o faturamento do CRM fica zerado. Toque para preencher.">
+  if (c?.semValor) chips.push(`<button type="button" class="chip-aviso chip-valor" data-ir="pendencias" title="Serviços concluídos sem o valor: o faturamento do funil fica zerado. Toque para preencher.">
     ${svg(I.money)} ${c.semValor} ${c.semValor === 1 ? 'concluído sem valor' : 'concluídos sem valor'}</button>`);
   if (c?.antigas) chips.push(`<button type="button" class="chip-aviso" data-ir="pendencias" title="Veja os horários dos dias anteriores que ficaram sem desfecho.">
     ${svg(I.relogio)} ${c.antigas} ${c.antigas === 1 ? 'horário para fechar' : 'horários para fechar'}</button>`);
@@ -3360,6 +3361,8 @@ function aplicarPerfilNaTela(){
   if (/^#[0-9a-fA-F]{6}$/.test(p.avatar_cor || '')) { el.style.background = p.avatar_cor; el.style.borderColor = 'transparent'; }
   // o que só gestor/admin pode fazer some da tela de quem não é (o servidor recusa de qualquer jeito)
   document.body.classList.toggle('gestor', p.papel === 'admin' || p.papel === 'gestor');
+  /* rodada 21: a recepção (papel "agenda") e o mecânico não entram no app "CRM e Atendimento": para eles o Orçador abre sozinho */
+  if (window.IndyCarApps && IndyCarApps.quemEntraNoApp) IndyCarApps.quemEntraNoApp(() => ['admin', 'gestor', 'atendente'].includes(state.perfil?.papel));
   document.body.classList.toggle('admin', p.papel === 'admin');
   el.title = p.nome ? `${p.nome} · ${PAPEL_LABEL[p.papel] || p.papel || ''}`.replace(/ · $/, '')
                     : 'Sua conta';

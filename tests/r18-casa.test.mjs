@@ -27,7 +27,7 @@ test('WhatsApp: estado "ok" anotado mas nada chega há 30 h = parado (o caso de 
   const l = L5.linhaDoZap(p, { papel: 'atendente', agora: new Date(AGORA) });
   assert.match(l.titulo, /^WhatsApp parado desde ontem 08:24 \(/);
   assert.match(l.passo, /Peça ao João para colar a chave em Ajustes › WhatsApp e chaves\./);
-  assert.equal(l.rotulo, 'Abrir o Atendimento');
+  assert.equal(l.rotulo, 'Abrir CRM e Atendimento');   // rodada 21: o app é um só
   assert.equal(l.q, '', 'a atendente abre o Atendimento (Integrações é do gestor)');
 });
 
@@ -52,7 +52,7 @@ test('WhatsApp: o que o servidor anotou vale na hora (401, celular desconectado)
   assert.equal(p.codigo, 'codewords-401');
   assert.match(p.motivo, /chave do CodeWords foi recusada/);
   const dono = L5.linhaDoZap(p, { papel: 'admin', agora: new Date(AGORA) });
-  assert.match(dono.passo, /^Cole a chave do CodeWords em Atendimento › Ajustes › WhatsApp e chaves\./);
+  assert.match(dono.passo, /^Cole a chave do CodeWords em CRM e Atendimento › Conversas › Ajustes › WhatsApp e chaves\./);
   assert.equal(dono.q, '?aba=integracoes');
   const cel = L5.linhaDoZap(L5.whatsappParado({ rpcWa: { estado: 'desconectado', desde: h(1) }, agoraMs: AGORA }), { papel: 'gestor', agora: new Date(AGORA) });
   assert.match(cel.passo, /Peça ao João para reconectar o celular da oficina/);
@@ -99,7 +99,7 @@ test('sino: lote pergunta antes, desfaz só o que marcou e lê até 300 não lid
 
 test('herói: a linha do WhatsApp mora no herói e leva ao Atendimento (sem repetir a faixa dele)', () => {
   const html = ler('index.html');
-  assert.match(html, /<h1 class="heroi-ola">[\s\S]*?<\/h1>\s*<a id="heroiZap" class="heroi-zap" href="\/atendimento\/" hidden><\/a>\s*<p id="heroiFrase"/);
+  assert.match(html, /<h1 class="heroi-ola">[\s\S]*?<\/h1>\s*<a id="heroiZap" class="heroi-zap" href="\/crm\/\?aba=conversas" target="indycar-crm" hidden><\/a>\s*<p id="heroiFrase"/);
   const p = ler('painel.js');
   assert.match(p, /from\('whatsapp_mensagens'\)\.select\('created_at'\)\.eq\('direcao', 'entrada'\)\.order\('created_at', \{ ascending: false \}\)\.limit\(1\)/);
   assert.match(p, /ZAP_CADA_MS = 3 \* 60_000/);

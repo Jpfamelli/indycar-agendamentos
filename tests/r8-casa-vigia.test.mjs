@@ -34,6 +34,7 @@ function casaMock(papel = 'admin') {
     visao: () => ({ dono: false }),
     podeUsar: (app) => app === 'atendimento',
     bases: { atendimento: '/atendimento/' },
+    passar: (u) => u, abaDe: () => 'indycar-crm',   // rodada 21: a Casa leva conversa e orçamento para dentro do app
     toast() {},
     esc: (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
   };
