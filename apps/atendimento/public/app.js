@@ -3405,7 +3405,7 @@ $('#formAgendar').addEventListener('submit', async e => {
     // 2) AGENDAMENTO na Agenda, amarrado ao lead (a ponte)
     const { error: e2 } = await sb.from('agendamentos').insert({
       lead_id:      lead.id,
-      cliente_id:   lead.cliente_id,
+      cliente_id:   lead.cliente_id || conversaAtual.cliente_id || null,   // rodada 21: cartão reaproveitado sem cadastro ligado: o horário leva o cliente da conversa
       cliente_nome: lead.nome,
       telefone:     lead.telefone,
       veiculo:      lead.carro_modelo,
@@ -5483,6 +5483,11 @@ document.addEventListener('visibilitychange', () => {
 // o servidor voltou: confere WhatsApp e saúde na hora (a tarja pode ter ficado velha)
 window.Rede?.aoMudar(d => { if (d.voltou && usuario) { verConexao(); verSaude(); } });
 
+/* rodada 21: antes de qualquer outro tratador, anota se este Esc já tem um menu para fechar (etapas, dono) */
+let escComMenu = false;
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') escComMenu = [$('#menuEtapas'), $('#menuDono')].some(m => m && !m.hidden);
+}, true);
 /* Esc: fecha o que estiver aberto por cima do chat — a gaveta da ficha no
    celular, ou o próprio chat (volta para a lista) quando a tela é estreita. */
 document.addEventListener('keydown', e => {
@@ -5490,6 +5495,9 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('.modal-bg.aberto')) return;   // modais já cuidam do Esc
   const ficha = document.getElementById('colFicha');
   if (ficha?.classList.contains('aberta')) { ficha.classList.remove('aberta'); return; }
+  /* rodada 21: no painel "Ver conversa" do funil não existe lista para onde voltar (fechar a conversa deixava o painel
+     em branco). Ali o Esc fecha o painel: quem fecha é o app de fora. Menu aberto fecha primeiro, como sempre. */
+  if (window.IndyCarApps?.painel) { if (!escComMenu) window.IndyCarApps.avisarPai('indycar:atd-fechar'); return; }
   if (window.matchMedia('(max-width:900px)').matches && document.querySelector('.conversas-layout.vendo-chat')) {
     fecharConversa({ focarLista: true });
   }
@@ -5900,7 +5908,12 @@ document.addEventListener('click', (ev) => {
    É assim que Agenda, CRM e Comunicar mandam o atendente direto para a
    conversa certa. */
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/* rodada 21: achar a conversa de um telefone leva um pedido ao servidor. Se o app de fora pede outro cliente antes de a
+   resposta chegar (dois "Ver conversa" seguidos no funil), a resposta atrasada do primeiro NÃO pode abrir por cima:
+   o painel ficaria com o nome de um cliente e a conversa de outro. Só o último pedido vale. */
+const vezDoEndereco = R20Regras.criarVez();
 async function abrirPeloEndereco(pedido) {
+  const vez = vezDoEndereco.nova();
   /* rodada 20: o app de fora (CRM) também pede uma conversa por recado, sem recarregar a moldura */
   const p = pedido instanceof URLSearchParams ? pedido : new URLSearchParams(location.search);
   /* rodada 13: ?aba=orcador&tel=… é "orçamento novo para este cliente" (link da Casa): o telefone vai para o Orçador
@@ -5916,10 +5929,12 @@ async function abrirPeloEndereco(pedido) {
     const r = await fetch(`/api/conversa-por-telefone?t=${encodeURIComponent(digitos)}`, { headers: await authCabecalhos() });
     if (r.ok) conversaId = (await r.json())?.conversaId || null;
   } catch { /* servidor sem a rota ainda: tenta direto no banco */ }
+  if (!vezDoEndereco.vale(vez)) return;
   if (!conversaId) {
     const { data } = await sb.from('conversas').select('id').eq('telefone_e164', digitos)
       .order('ultima_mensagem_em', { ascending: false, nullsFirst: false }).limit(1);
     conversaId = data?.[0]?.id || null;
+    if (!vezDoEndereco.vale(vez)) return;
   }
   if (conversaId) return abrirConversa(conversaId);
   /* rodada 20: no painel do funil não há lista atrás: diz que não há conversa e oferece começar (nada é enviado sozinho) */
@@ -6413,6 +6428,9 @@ function tocarSom() {
   } catch { /* sem áudio: segue sem som */ }
 }
 function avisarMensagemNova(m) {
+  /* rodada 21: o painel "Ver conversa" é uma segunda cópia desta tela aberta ao mesmo tempo que a aba Conversas.
+     Quem toca o som e mostra a notificação é a aba Conversas: sem isto, cada mensagem nova avisava duas vezes. */
+  if (window.IndyCarApps?.painel) return;
   const a = lerAvisos();
   if (!a.notificacao && !a.som) return;
   const segundoPlano = document.visibilityState !== 'visible';
@@ -6426,7 +6444,9 @@ function avisarMensagemNova(m) {
         body: String(m.corpo || (m.anexo ? '📎 anexo' : 'mensagem nova')).slice(0, 140),
         icon: new URL('icon-192.png', document.baseURI).href, tag: 'conv-' + (m.conversa_id || ''), renotify: true,
       });
-      n.onclick = () => { window.focus(); if (m.conversa_id) irParaConversa(m.conversa_id); n.close(); };
+      /* rodada 21: embutido no "CRM e Atendimento", a pessoa pode estar no Funil ou no Orçador: o app de fora traz a
+         aba Conversas para a frente (antes a conversa abria numa moldura escondida e nada mudava na tela) */
+      n.onclick = () => { window.focus(); window.IndyCarApps?.avisarPai?.('indycar:atd-mostrar'); if (m.conversa_id) irParaConversa(m.conversa_id); n.close(); };
     } catch { /* alguns navegadores só notificam pelo service worker */ }
   }
 }

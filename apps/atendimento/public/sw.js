@@ -10,7 +10,7 @@
 //    (arquivos); demorou, deu 5xx/4xx ou caiu → cópia do cache.
 // As conversas vêm direto do Supabase (que não dorme), então com a casca de pé
 // o atendente segue lendo e respondendo enquanto o servidor acorda.
-const CACHE = 'indycar-atendimento-v32';   // v32 (26/11, rodada 20): embutido no "CRM e Atendimento" (r20.css, r20.js, r20-regras.js)
+const CACHE = 'indycar-atendimento-v33';   // v33 (28/11, rodada 21): revisão do app unificado (Esc no painel, troca rápida de conversa, avisos sem repetição)
 
 /* Rodada 5 (Central): o service worker pode estar servido em /atendimento/sw.js. Tudo é
    relativo à pasta dele (RAIZ): a casca, os arquivos e a fronteira do /api/. */
@@ -110,8 +110,12 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const alvo = e.notification.data?.url || RAIZ;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lista) => {
-    const aberta = lista.find((c) => new URL(c.url).origin === self.location.origin);
-    if (aberta) { aberta.focus(); return aberta.navigate ? aberta.navigate(alvo) : null; }
+    /* rodada 21: desde a rodada 20 esta tela vive dentro de molduras do "CRM e Atendimento", e as molduras também
+       aparecem nesta lista. Levar uma MOLDURA para o endereço da conversa fazia a Central responder com o app inteiro
+       dentro dela (que se recusa a abrir emoldurado): o painel ficava quebrado. Só a janela de cima serve; ela vai
+       para o endereço pedido e a Central a leva para a aba Conversas do app. */
+    const aberta = lista.find((c) => new URL(c.url).origin === self.location.origin && (c.frameType || 'top-level') === 'top-level');
+    if (aberta) return Promise.resolve(aberta.focus()).catch(() => null).then(() => (aberta.navigate ? aberta.navigate(alvo) : null)).catch(() => self.clients.openWindow(alvo));
     return self.clients.openWindow(alvo);
   }));
 });
