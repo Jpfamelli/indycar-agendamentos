@@ -80,8 +80,8 @@ test('dias do gráfico: soma a série de cada campanha separando Meta e Google; 
     null,
   ]);
   assert.deepEqual(dias, [
-    { data: '2026-11-01', meta: 5, google: 2.25, gasto: 7.25, contatos: 5 },
-    { data: '2026-11-02', meta: 10.1, google: null, gasto: 10.1, contatos: 1 },
+    { data: '2026-11-01', meta: 5, google: 2.25, gasto: 7.25, contatos: 5, contatos_plataforma: null },
+    { data: '2026-11-02', meta: 10.1, google: null, gasto: 10.1, contatos: 1, contatos_plataforma: null },
   ]);
   assert.equal(L.somarDias([{ plataforma: 'anuncio', serie: [{ data: '2026-11-01', gasto: null, contatos: 2 }] }])[0].gasto, null);
   assert.deepEqual(L.mediaMovel([1, 2, 3, null, 5], 3), [1, 1.5, 2, 2.5, 4]);

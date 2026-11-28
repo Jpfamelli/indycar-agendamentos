@@ -107,7 +107,7 @@ test('telas: a Visão geral e a folha usam a visão da oficina só sem conta e s
   const cli = ler('js/telas/clientes.js');
   assert.match(cli, /else if \(!mostraTodos\(ctx\)\) q\.set\('paga', '1'\);/);
   assert.match(cli, /sabeSemConta\(ctx\) && !ctx\.fonte && !ctx\.rota\.params\.campanha/);
-  assert.match(ler('sw.js'), /indycar-trafego-r19-2/);
+  assert.match(ler('sw.js'), /indycar-trafego-r(19-2|2[1-9]-[0-9])/);
   assert.match(ler('css/painel.css'), /\[hidden\]\s*\{\s*display:\s*none\s*!important/);
 });
 
