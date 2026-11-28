@@ -38,7 +38,8 @@ const PAPEL_NO_ATENDIMENTO = { admin: 'admin', gestor: 'gestor', atendente: 'ate
 /* quem é cada papel no Atendimento de mentira (o token dele é "mock-<id>"; o do CRM de mentira é outro) */
 const ID_NO_ATENDIMENTO = { admin: '11111111-1111-4111-8111-111111111111', atendente: '22222222-2222-4222-8222-222222222222', gestor: '33333333-3333-4333-8333-333333333333',
   sem_app: '22222222-2222-4222-8222-222222222222', so_crm: '66666666-6666-4666-8666-666666666666' };
-const so = (v) => { let d = String(v ?? '').replace(/D/g, ''); if (d.length === 12 || d.length === 13) d = d.replace(/^55/, ''); return d; };
+/* rodada 21: as barras tinham sumido de duas expressões daqui ("/D/g" tirava a letra D, e ";s*" só achava o papel no primeiro cookie) */
+const so = (v) => { let d = String(v ?? '').replace(/\D/g, ''); if (d.length === 12 || d.length === 13) d = d.replace(/^55/, ''); return d; };
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A CSP do Orçador como a central.js monta (cspDoOrcador), sem carregar a Central inteira. */
@@ -170,7 +171,7 @@ export async function subirCentralR20({ porta = 3720, leads = Number(process.env
         }
         /* na vida real o login é um só (o mesmo token vale nos dois apps); aqui cada servidor de mentira tem o seu:
            pedido da tela do CRM para a API do Atendimento (a faixa do WhatsApp) troca o token pelo do mesmo papel */
-        const cookiePapel = /(?:^|;s*)mock_papel=([a-z_]+)/.exec(req.headers.cookie || '')?.[1] || 'admin';
+        const cookiePapel = /(?:^|;\s*)mock_papel=([a-z_]+)/.exec(req.headers.cookie || '')?.[1] || 'admin';
         if (caminho.startsWith('/atendimento/api/') && req.headers.authorization && !/^Bearer mock-/.test(req.headers.authorization)) req.headers.authorization = 'Bearer mock-' + (ID_NO_ATENDIMENTO[cookiePapel] || ID_NO_ATENDIMENTO.admin);
         const r = await pedir(PORTA_ATD, req, alvo, corpo);
         /* UM banco só, como na vida real: o que a conversa grava em "leads" (o cartão que foi para Agendado, ou o
