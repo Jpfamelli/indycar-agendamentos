@@ -60,7 +60,7 @@ const TIPO = {
   retorno:     { rotulo:'Revisão', emoji:'🔁', cor:'purple', desc:'Convida para voltar quando o prazo do serviço vence.',
                  param:{ campo:'meses_retorno', antes:'Padrão de', depois:'meses, quando nenhuma regra casa', min:1, max:24 }, vars:['meses'] },
   aniversario: { rotulo:'Aniversário', emoji:'🎂', cor:'red', desc:'Parabéns no dia, pelo WhatsApp da oficina.' },
-  orcamento:   { rotulo:'Orçamento parado', emoji:'📋', cor:'cyan', desc:'Orçamento sem resposta no CRM há alguns dias.',
+  orcamento:   { rotulo:'Orçamento parado', emoji:'📋', cor:'cyan', desc:'Orçamento sem resposta no funil há alguns dias.',
                  param:{ campo:'dias_orcamento', antes:'Depois de', depois:'dias parado', min:1, max:30 } },
   nao_fechou:  { rotulo:'Não fechou', emoji:'🤝', cor:'orange', desc:'Veio, não fechou: "ainda posso ajudar?".',
                  param:{ campo:'dias_nao_fechou', antes:'Depois de', depois:'dias', min:1, max:60 } },
@@ -841,7 +841,7 @@ function cartaoEnvio(e) {
         ${podeCancelar ? `<button type="button" class="btn btn-mini" data-cancelar="${esc(e.id)}">${svg(I.x)} Cancelar</button>` : ''}
         ${duvida && meu ? `<button type="button" class="btn btn-mini primary" data-chegou="${esc(e.id)}">✓ Chegou</button>` : ''}
         ${podeReenviar ? `<button type="button" class="btn btn-mini" data-reenviar="${esc(e.id)}"${duvida ? ' data-duvida="1"' : ''}>${svg(I.refresh)} Reenviar</button>` : ''}
-        ${e.intencao && CHAMA_CONSULTOR.has(e.intencao) ? (e.encaminhado_em ? '<span class="badge-pill bp-green">✓ no Atendimento</span>' : `<button type="button" class="btn btn-mini primary" data-encaminhar="${esc(e.id)}">${svg(I.wa)} Passar ao Atendimento</button>`) : ''}
+        ${e.intencao && CHAMA_CONSULTOR.has(e.intencao) ? (e.encaminhado_em ? '<span class="badge-pill bp-green">✓ nas Conversas</span>' : `<button type="button" class="btn btn-mini primary" data-encaminhar="${esc(e.id)}">${svg(I.wa)} Passar para as Conversas</button>`) : ''}
         ${e.status === 'enviado' || e.resposta || duvida ? `<a class="btn btn-mini ghost" href="${esc(linkConversa(e.telefone))}">${svg(I.wa)} Abrir conversa</a>` : ''}
       </div>
     </div>
@@ -1310,7 +1310,7 @@ async function renderClientes({ vez = state._vez } = {}) {
 const travaReligar = (c) => (c.aceita_mensagens === false && !pode('optout_religar') ? 'disabled title="Só gestor volta a mandar para quem saiu da lista"' : '');
 function linhasClientes(lista, filtro = 'todos') {
   if (!lista.length && filtro !== 'todos') return vazio(I.user, 'Ninguém neste filtro', 'Toque em Todos para ver a lista inteira.');
-  if (!lista.length) return vazio(I.user, state.cliQ ? 'Nenhum cliente encontrado' : 'Nenhum cliente', state.cliQ ? 'Confira o nome, telefone ou placa e tente de novo.' : 'A base é a mesma do CRM, da Agenda e do Atendimento.');
+  if (!lista.length) return vazio(I.user, state.cliQ ? 'Nenhum cliente encontrado' : 'Nenhum cliente', state.cliQ ? 'Confira o nome, telefone ou placa e tente de novo.' : 'A base é a mesma da Agenda e de CRM e Atendimento.');
   return lista.map(c => `<div class="cli${c.aceita_mensagens === false ? ' fora' : ''}" data-id="${esc(c.id)}">
     <button type="button" class="cli-nome" data-ficha="${esc(c.id)}" title="Abrir ficha"><span class="av">${esc(iniciais(c.nome) || 'IC')}</span><b>${esc(c.nome)}</b>${c.aceita_mensagens === false ? '<span class="selo" title="Pediu para não receber mensagens">fora da lista</span>' : ''}</button>
     <span class="cli-meta"><span class="col tel">${svg(I.phone)} ${window.R16.semTelefone(c) ? '<span class="selo" title="Sem telefone não dá para mandar mensagem">sem telefone</span>' : esc(telBR(c.telefone))}</span>
@@ -1431,7 +1431,7 @@ async function abrirFicha(id, quieto = false) {
           <p><span>${esc(telBR(c.telefone))}</span>${c.carro ? `<span>· ${esc(c.carro)}${c.placa ? ` ${esc(c.placa)}` : ''}</span>` : ''}
              ${c.nascimento ? `<span>· 🎂 ${esc(nascBR(c.nascimento))}</span>` : ''}</p>
           <div class="eco-links">${c.telefone ? `<a href="${esc(linkConversa(c.telefone))}">${svg(I.wa)} Conversa</a>` : ''}
-            <a href="${esc(linkCliente('crm', c))}">${svg(I.flag)} CRM</a>
+            <a href="${esc(linkCliente('crm', c))}">${svg(I.flag)} Contato</a>
             <a href="${esc(linkCliente('agenda', c))}">${svg(I.calendar)} Agenda</a></div></div></div>
       <button type="button" class="modal-close" data-fechar-gaveta aria-label="Fechar ficha">×</button>
     </div>
@@ -1768,8 +1768,8 @@ async function encaminhar(id, btn) {
   if (btn) btn.disabled = true;
   try {
     await api('POST', `/envios/${id}/encaminhar`);
-    toast('Pronto: a conversa está na fila do consultor no Atendimento.');
-    if (btn) { btn.outerHTML = '<span class="badge-pill bp-green">✓ no Atendimento</span>'; }
+    toast('Pronto: a conversa está na fila do consultor, em CRM e Atendimento.');
+    if (btn) { btn.outerHTML = '<span class="badge-pill bp-green">✓ nas Conversas</span>'; }
   } catch (e) { toast(e.message, 'err', 5000); if (btn) btn.disabled = false; }
 }
 
@@ -1876,7 +1876,7 @@ async function pintarAprovacoes() {
       // rodada 5: o CRM também propõe campanhas (origem 'crm'); sem a coluna, lista de destinos sem segmento é do CRM
       const doCrm = c.origem === 'crm' || (!c.origem && !c.segmento && Array.isArray(c.destinos));
       return `<article class="aprov${c.id === state.campanhaEmFoco ? ' foco' : ''}" data-camp="${esc(c.id)}">
-        <div class="aprov-topo"><span class="badge-pill ${cor}">${esc(rot)}</span>${doCrm ? '<span class="badge-pill bp-purple" title="Proposta criada no funil do CRM">🚩 veio do CRM</span>' : ''}
+        <div class="aprov-topo"><span class="badge-pill ${cor}">${esc(rot)}</span>${doCrm ? '<span class="badge-pill bp-purple" title="Proposta criada no funil de CRM e Atendimento">🚩 veio do funil</span>' : ''}
           <small>${esc(c.criado_por_nome || 'atendente')} · ${esc(relativo(c.created_at))} · ${c.total_previsto ?? '?'} clientes · ${esc(alvo)}${c.enviar_em ? ` · para ${esc(dataHoraBR(c.enviar_em))}` : ''}</small></div>
         <div class="envio-corpo" title="Como chega para um cliente de exemplo. Texto-modelo: ${esc(c.corpo)}">${esc(window.R15 ? window.R15.exemploDaMensagem(c.corpo, EXEMPLO) : c.corpo)}</div>
         ${c.status === 'aguardando' ? '<small class="muted">Exemplo com a Maria: cada cliente recebe com o próprio nome e carro.</small>' : ''}
