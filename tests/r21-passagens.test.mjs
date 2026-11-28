@@ -93,7 +93,10 @@ test('é a mesma regra do servidor (lib/crm-atendimento.js): só o "painel=1" da
 });
 
 test('o app unificado entende o endereço que mandamos (apps/crm › R20Regras.lerEntrada)', () => {
-  const entrada = (h) => { const u = new URL(P.destino(h, { base: O + '/' }).url); return R20.lerEntrada(u.search, u.hash); };
+  // Desde a R21 (revisão) o app também devolve 'painel' (abre o painel do funil daquele cliente): conferido à parte.
+  const cheia = (h) => { const u = new URL(P.destino(h, { base: O + '/' }).url); return R20.lerEntrada(u.search, u.hash); };
+  const entrada = (h) => { const { painel, ...resto } = cheia(h); return resto; };
+  assert.equal(cheia('/atendimento/?tel=12977776666').painel.telefone, '12977776666');
   assert.deepEqual(entrada('/atendimento/?tel=12977776666'), { aba: 'conversas', moldura: 'tel=12977776666', orcador: null, limpar: true });
   assert.deepEqual(entrada('/atendimento/?conversa=' + ID), { aba: 'conversas', moldura: 'conversa=' + ID, orcador: null, limpar: true });
   assert.deepEqual(entrada('/atendimento/'), { aba: 'conversas', moldura: null, orcador: null, limpar: true });
