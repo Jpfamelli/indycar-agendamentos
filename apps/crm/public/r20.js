@@ -30,7 +30,7 @@
     carregouConversas: false, carregouOrcador: false, proximaMoldura: null, proximoOrcador: null,
     conversa: null,          // conversa aberta na aba Conversas: { telefone, nome, conversa }
     painel: null,            // painel do funil: { leadId, telefone, nome, deOnde }
-    painelPronto: false, painelViu: false, zap: null, zapTimer: null, recarregar: false, entradaLida: false,
+    painelPronto: false, painelViu: false, conversasPronta: false, zap: null, zapTimer: null, recarregar: false, entradaLida: false,
   };
 
   const modoDe = (p) => (p ? R.modoDaPessoa((app) => U.acessoApp(p, app).ok, NA_CENTRAL) : NADA);
@@ -47,6 +47,7 @@
   function navegar(moldura, endereco) {
     try {
       const w = moldura.contentWindow;
+      if (moldura === fConv) st.conversasPronta = false;   // recado mandado antes de a página nova ouvir se perderia
       if (w && w.location && w.location.href !== 'about:blank') { w.location.replace(endereco); return; }
     } catch { /* moldura sem documento: cai no src */ }
     moldura.src = endereco;
@@ -171,7 +172,7 @@
     if (e.aba === 'orcador' && m.orcador) { st.proximoOrcador = e.orcador || ''; fecharPainel({ focar: false }); irPara('orcador'); return; }
     if (e.aba === 'conversas' && m.conversas) {
       fecharPainel({ focar: false });
-      if (e.moldura && st.carregouConversas) {
+      if (e.moldura && st.conversasPronta) {   // a moldura já ouve recados; se ainda está carregando, o pedido vai no endereço dela
         const q = new URLSearchParams(e.moldura);
         irPara('conversas');
         if (q.get('aba')) falar(fConv, { tipo: 'indycar:atd-aba', aba: q.get('aba') });
@@ -353,7 +354,7 @@
     if (!de || !d || typeof d.tipo !== 'string') return;
     switch (d.tipo) {
       case 'indycar:atd-pronto':
-        if (de === 'painel') st.painelPronto = true;
+        if (de === 'painel') st.painelPronto = true; else st.conversasPronta = true;
         falar(de === 'painel' ? fPainel : fConv, { tipo: 'indycar:tema', tema: temaAgora() });
         break;
       case 'indycar:atd-conversa':
@@ -415,7 +416,7 @@
       }
       case 'indycar:abrir-conversa':
         if (de !== 'orcador' || !modo().conversas || !U.ehUuid(String(d.conversa || ''))) break;
-        if (st.carregouConversas) { irPara('conversas'); falar(fConv, { tipo: 'indycar:atd-abrir', conversa: d.conversa }); }
+        if (st.conversasPronta) { irPara('conversas'); falar(fConv, { tipo: 'indycar:atd-abrir', conversa: d.conversa }); }
         else { st.proximaMoldura = 'conversa=' + d.conversa; irPara('conversas'); }
         break;
       case 'indycar:abrir-crm': {

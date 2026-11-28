@@ -151,3 +151,10 @@ test('R21: "abrir no CRM" da conversa embutida e "#ir=lead=…" chegam à funç�
     assert.ok(s.includes('if (pedido instanceof URLSearchParams) return ' + orig + '(pedido);'), arq);
   }
 });
+
+test('R21: pedido de conversa com a moldura das Conversas ainda carregando vai no endereço dela (recado mandado cedo se perdia)', () => {
+  assert.ok(TELA.includes("if (de === 'painel') st.painelPronto = true; else st.conversasPronta = true;"));
+  assert.ok(TELA.includes('if (moldura === fConv) st.conversasPronta = false;'));
+  assert.ok(TELA.includes('if (e.moldura && st.conversasPronta) {'));
+  assert.ok(!TELA.includes("if (st.carregouConversas) { irPara('conversas'); falar(fConv"));
+});
