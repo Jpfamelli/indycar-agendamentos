@@ -17,6 +17,7 @@
 
 import { createRequire } from 'node:module';
 import * as D from './dados.mjs';
+import * as Real from './dados-real.mjs';
 import { dinheiro, inteiro, plural, ehNumero } from '../js/formato.js';
 
 const exigir = createRequire(import.meta.url);
@@ -169,7 +170,11 @@ const POR_QUE_DIFERE = [
   'Contato que chega sem dizer de onde veio não entra em campanha nenhuma: fica na Jornada como "Ainda não sabemos".',
 ];
 
+/* Rodada 21: nos cenários reais quem monta é o motor de verdade, com os contatos deste mundo. */
+const paraOMotor = (m) => ({ itens: m.contatos.map(D.itemPublico), config: estado(m).config });
+
 export function responderCampanhas(m, q) {
+  if (Real.ehReal(m.cenario)) return Real.responderCampanhas(m, q, paraOMotor(m));
   const p = D.periodoDe(q.get('periodo'));
   const plataforma = q.get('plataforma') || null;
   const { grupos, semCampanha, lista } = campanhasDoPeriodo(m, p, { plataforma });
@@ -221,6 +226,7 @@ export function responderCampanhas(m, q) {
 }
 
 export function responderCampanha(m, plataforma, chave, q) {
+  if (Real.ehReal(m.cenario)) return Real.responderCampanha(m, plataforma, chave, q, paraOMotor(m));
   const p = D.periodoDe(q.get('periodo'));
   const { grupos } = campanhasDoPeriodo(m, p);
   const g = grupos.find((x) => x.plataforma === plataforma && (x.ext === chave || 'nome:' + normalizar(x.nome) === chave));

@@ -14,13 +14,15 @@
    ============================================================================ */
 
 import { dinheiro, inteiro, ehNumero, plural } from '../js/formato.js';
+import * as Real from './dados-real.mjs';
 
 export const AGORA_ISO = '2026-11-19T10:30:00-03:00';
 const AGORA = Date.parse(AGORA_ISO);
 const HOJE = '2026-11-19';
 const MIN = 60000;
 
-export const CENARIOS = ['sem_conta', 'cheio', 'falta_valor', 'comeco', 'demo'];
+/* Rodada 21: real, real_emdia e real_pagamento são a conta ligada de verdade (ver dados-real.mjs). */
+export const CENARIOS = ['sem_conta', 'cheio', 'falta_valor', 'comeco', 'demo', ...Real.CENARIOS_REAIS];
 
 /* ------------------------------ datas ------------------------------ */
 
@@ -171,6 +173,19 @@ RECEITAS.demo = {
   ],
 };
 
+/* Rodada 21, a conta ligada de verdade (26/11): pouca gente, quase ninguém marcado como de anúncio (só pela mensagem
+   padrão, sem campanha) e o gasto vindo das linhas de dados-real.mjs, não de um total inventado. */
+RECEITAS.real = {
+  semente: 2611, contas: true, real: true, soFrase: true, demo: false, respostasAte: null, taxaFalta: 0.2, conversas: { novas: 31, anuncio: 3 }, orcamento: null,
+  partes: [
+    { de: '2026-09-21', ate: '2026-10-20', grupos: [{ tipo: 'sem', n: 38, fechou: 6, nao: 7 }, { tipo: 'organica', n: 30, fechou: 8, nao: 6 }] },
+    { de: '2026-10-21', ate: '2026-11-09', grupos: [{ tipo: 'paga', n: 5, meta: 5, fechou: 1, nao: 1, valores: [420], motivos: [] }, { tipo: 'sem', n: 34, fechou: 5, nao: 6, valores: [380, 650], motivos: ['caro', 'sem_retorno'] }, { tipo: 'organica', n: 24, fechou: 7, nao: 4, valores: [890, 540, 1200], motivos: ['prazo'] }] },
+    { de: '2026-11-10', ate: HOJE, hoje: 2, grupos: [{ tipo: 'paga', n: 1, meta: 0, fechou: 0, nao: 0 }, { tipo: 'sem', n: 15, fechou: 2, nao: 2, valores: [450], motivos: ['caro'] }, { tipo: 'organica', n: 10, fechou: 2, nao: 1, valores: [760, 320], motivos: [] }] },
+  ],
+};
+RECEITAS.real_emdia = { ...RECEITAS.real };
+RECEITAS.real_pagamento = { ...RECEITAS.real };
+
 const HOSTIS = [
   { nome: 'Maria Aparecida dos Santos Nascimento de Oliveira Albuquerque', carro: 'Volkswagen Saveiro Cabine Estendida Cross 1.6 2018', servico: 'Alinhamento, balanceamento, troca das quatro pastilhas e revisão dos 60 mil' },
   { nome: '<b>Zé</b> & Filhos "Auto" <script>alert(1)</script>', carro: 'Gol <i>G5</i>', servico: 'Freios & suspensão' },
@@ -184,13 +199,17 @@ function origemDoContato(tipo, s, receita) {
   if (tipo === 'meta') {
     const c = s.um(CAMPANHAS.meta);
     // Sem conta ligada, parte dos contatos de anúncio só é reconhecida pela mensagem padrão: sabe-se que é anúncio, não de qual campanha.
-    if (!receita.contas && s.chance(0.3)) {
+    if (receita.soFrase || (!receita.contas && s.chance(0.3))) {
       return { ...base, paga: true, como: 'frase_padrao', como_rotulo: 'pela mensagem padrão de anúncio', certeza: 'provavel', _mensagem: 'Olá! Tenho interesse e queria mais informações, por favor.' };
     }
     const anuncio = s.um(c.anuncios);
     const comoRef = s.chance(0.6);
     return { ...base, paga: true, detalhe: c.nome + ' › ' + c.conjunto + ' › ' + anuncio, campanha: { ext: c.ext, nome: c.nome }, conjunto: { ext: c.ext + '10', nome: c.conjunto }, anuncio: { ext: c.ext + '11', nome: anuncio },
       como: comoRef ? 'referral' : 'frase', como_rotulo: comoRef ? 'pelo anúncio (WhatsApp)' : 'pela primeira mensagem', certeza: comoRef ? 'certa' : 'provavel', _mensagem: c.mensagem };
+  }
+  if (tipo === 'google' && receita.soFrase) {
+    // rodada 21: a pessoa disse que viu no Google; não há clique nem campanha para ligar
+    return { ...base, paga: true, como: 'frase', como_rotulo: 'pela primeira mensagem', certeza: 'provavel', _mensagem: 'Oi, achei vocês no Google. Fazem revisão?' };
   }
   if (tipo === 'google') {
     const c = s.um(CAMPANHAS.google);
@@ -434,6 +453,8 @@ export function criarMundo(cenario) {
   }
   mundo.contatos.sort((a, b) => Date.parse(b.chegou_em) - Date.parse(a.chegou_em));
 
+  // Rodada 21: nos cenários reais o gasto de cada dia é o das linhas de dados-real.mjs (as mesmas que o motor soma).
+  if (receita.real) for (const [d, g] of Real.gastoPorDia(nome)) mundo.gasto.set(d, g);
   // Gasto por dia e por plataforma (só com conta ligada).
   if (receita.contas && receita.gasto) {
     const trechos = [['2026-09', '2026-09-01', '2026-09-30'], ['2026-10a', '2026-10-01', '2026-10-19'], ['2026-10b', '2026-10-20', '2026-10-31'], ['2026-11', '2026-11-01', HOJE]];
@@ -515,6 +536,7 @@ function estadoDe(mundo, lista, periodo) {
 
 function conexoesDe(mundo) {
   const r = mundo.receita;
+  if (r.real) return Real.conexoes(mundo.cenario);
   if (mundo.cenario === 'comeco') {
     return {
       meta: { ligado: false, situacao: 'nunca_ligou', ultima_coleta: null, aviso: null, parada: false },
@@ -648,6 +670,16 @@ export function responderHoje(mundo, periodoId) {
   } else if (!r.contas) {
     fazer.push({ id: 'sem_conta', gravidade: 'media', origem: 'conexao', titulo: 'Nenhuma conta de anúncio ligada',
       porque: 'A tela já sabe quantos contatos vieram de anúncio, mas não quanto custou cada um.', acao: { rotulo: 'Ligar conta de anúncios', ir: 'ajustes?secao=conexoes' } });
+  }
+  // Rodada 21 (igual a motor/hoje.js): coleta atrasada e conta com problema viram aviso do Radar.
+  for (const pl of ['meta', 'google']) {
+    const c = conexoes[pl], de = pl === 'meta' ? 'da Meta' : 'do Google';
+    if (c.situacao === 'ok' && c.parada) fazer.push({ id: 'conexao_' + pl, gravidade: 'alta', origem: 'conexao', titulo: 'A coleta ' + de + ' está atrasada', porque: c.aviso, acao: { rotulo: 'Ver conexões', ir: 'ajustes?secao=conexoes' } });
+    else if (c.situacao === 'ok' && c.conta && c.aviso) {
+      fazer.push({ id: 'conta_' + pl, gravidade: c.conta.problema ? 'alta' : 'media', origem: 'conexao',
+        titulo: c.conta.problema === 'pagamento' ? 'A conta ' + de + ' está com pagamento pendente' : c.conta.problema ? 'A conta ' + de + ' não está rodando anúncio' : c.conta.moeda ? 'A conta ' + de + ' não cobra em reais' : 'A conta ' + de + ' usa outro fuso',
+        porque: c.aviso, acao: { rotulo: 'Ver conexões', ir: 'ajustes?secao=conexoes' } });
+    }
   }
   if (conexoes.google.situacao === 'token_vencendo') {
     fazer.push({ id: 'acesso_vencendo', gravidade: 'media', origem: 'conexao', titulo: 'O acesso do Google vence em 6 dias', porque: 'Se vencer, o gasto do Google para de entrar e o custo por contato fica errado.', acao: { rotulo: 'Renovar o acesso', ir: 'ajustes?secao=conexoes' } });
