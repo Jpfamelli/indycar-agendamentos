@@ -3313,3 +3313,4 @@ export async function gerarProntoLembrete(cfg, porteiro, ctx) {
 }
 
 export * from './dados7.js';
+export * from './dados22.js';

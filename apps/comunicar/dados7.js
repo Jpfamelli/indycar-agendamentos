@@ -24,7 +24,7 @@ export async function guardarLote(l) {
   try {
     return await inserirUm(LOTES, {
       lote: l.lote, modelo: String(l.modelo).slice(0, 4000), detalhe: l.detalhe ? String(l.detalhe).slice(0, 200) : null,
-      segmento: l.segmento && typeof l.segmento === 'object' ? l.segmento : null, origem: ['comunicar', 'recusados', 'repeticao'].includes(l.origem) ? l.origem : 'comunicar',
+      segmento: l.segmento && typeof l.segmento === 'object' ? l.segmento : null, origem: ['comunicar', 'recusados', 'repeticao', 'arquivo'].includes(l.origem) ? l.origem : 'comunicar',
       evitar_dias: Math.min(Math.max(Number(l.evitar_dias) || 0, 0), 90), total: Number(l.total) || 0, enfileirados: Number(l.enfileirados) || 0, pulados: Number(l.pulados) || 0,
       criado_por_id: uuidOuNulo7(l.criado_por_id), criado_por_nome: l.criado_por_nome ? String(l.criado_por_nome).slice(0, 80) : null,
       repete_lote: uuidOuNulo7(l.repete_lote), variante: ['A', 'B'].includes(l.variante) ? l.variante : null, ab_grupo: uuidOuNulo7(l.ab_grupo),

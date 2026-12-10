@@ -23,6 +23,7 @@ import * as conexoes from './conexoes.js';
 import { montarSaude } from './whatsapp.js';
 import * as r7 from './r7.js';
 import { registrarRotas7 } from './rotas7.js';
+import { registrarRotas22 } from './rotas22.js';
 
 const LIMITE_AREA = 300;      // convite da Área do Cliente: um link (rpc) por pessoa
 const LIMITE_CORPO = 2_000_000; // importação de planilha pode ser grande
@@ -89,7 +90,7 @@ export function criarApi(deps) {
     Promise.resolve(dados.auditar?.(u?.id || null, acao, tabela, registro, detalhes)).catch(() => null);
 
   /** Enfileira a campanha (já aprovada ou feita por gestor). Rodada 5: respeita o limite diário (escalona nos dias seguintes). */
-  async function executarCampanha({ corpo, detalhe, destinos, enviarEm, criador, campanhaId = null, simular = false, evitarDias = 0, segmento = null, repeteLote = null, origem = 'comunicar', variante = null, abGrupo = null }) {
+  async function executarCampanha({ corpo, detalhe, destinos, enviarEm, criador, campanhaId = null, simular = false, evitarDias = 0, segmento = null, repeteLote = null, origem = 'comunicar', variante = null, abGrupo = null, modeloPara = null, foraTels = null }) {
     const cfg = (await Promise.resolve(dados.obterConfig?.()).catch(() => null)) || {};
     const porteiro = await dados.carregarPorteiro({ intervalo_minimo_dias: 0 });
     const lote = randomUUID();
@@ -113,7 +114,8 @@ export function criarApi(deps) {
       if (cfg.validar_celular !== false && !r7.validarCelular(d.telefone).ok) { pulados.total++; pulados.celular = (pulados.celular || 0) + 1; continue; }
       if (teto && (teto.get(telN) || 0) >= Number(cfg.max_campanhas_30d)) { pulados.total++; pulados.teto = (pulados.teto || 0) + 1; continue; }
       const v = porteiro.podeReceber({ cliente_id: clienteId, telefone: d.telefone, tipo });
-      if (!v.ok) { pulados.total++; pulados.nao_quer++; continue; }
+      // rodada 22: quem respondeu PARAR sem ter cadastro de cliente (lista de fora) também não recebe
+      if (!v.ok || foraTels?.has(telN)) { pulados.total++; pulados.nao_quer++; continue; }
       // rodada 6: quem recebeu campanha há pouco fica de fora quando a pessoa pediu "não repetir"
       if (recentes && ((clienteId && recentes.ids.has(clienteId)) || recentes.tels.has(telN))) { pulados.total++; pulados.recente++; continue; }
       const linkArea = area ? links.get(clienteId) : '';
@@ -121,7 +123,7 @@ export function criarApi(deps) {
       vistosTel.add(telN);
       linhas.push({
         cliente_id: clienteId, telefone: d.telefone, nome: d.nome ?? null, tipo,
-        corpo: dados.renderTemplate(corpo, { nome: d.nome, carro: d.carro, placa: d.placa, servico: d.servico || '', detalhe: detalhe || '', link_area: linkArea }),
+        corpo: dados.renderTemplate(modeloPara ? modeloPara(d) : corpo, { nome: d.nome, carro: d.carro, placa: d.placa, servico: d.servico || '', detalhe: detalhe || '', link_area: linkArea }),
         enviar_em: enviarEm, criado_por: criador?.nome || null, criado_por_id: criador?.id || null, lote, campanha_id: campanhaId,
       });
     }
@@ -1166,6 +1168,7 @@ export function criarApi(deps) {
 
   // ---- rodada 7: reabordar, repetir, fila do Pátio, anti-spam, retomada, resultados… ----
   registrarRotas7({ rota, ok, bad, send, naoAchou, proibido, idDe, U, auditar, dados, A, emCache, esquecerCache, relogio, executarCampanha, carteiro, conexoes });
+  registrarRotas22({ rota, ok, bad, send, idDe, U, auditar, dados, esquecerCache, relogio, executarCampanha, conexoes });
 
   // ---- o porteiro ------------------------------------------------------------------
   async function api(req, res, url) {

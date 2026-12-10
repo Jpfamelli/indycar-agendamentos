@@ -61,6 +61,8 @@ export const PERMISSOES = {
   teste_proprio: 'equipe',     // mandar o texto de uma campanha para o PRÓPRIO celular (perfis.telefone)
   segmentos_salvar: 'equipe',  // guardar um segmento com nome para reutilizar
   segmentos_apagar: 'gestor',  // apagar segmento salvo por outra pessoa
+  // rodada 22
+  disparo: 'gestor',           // disparo por arquivo (lista de nome e número de fora do cadastro)
 };
 
 export function pode(usuario, permissao) {
@@ -84,6 +86,7 @@ export const MOTIVO_403 = {
   satisfacao_apagar: 'Só gestor apaga registro de satisfação.',
   cancelar_qualquer: 'Só gestor mexe em mensagem de régua ou de outra pessoa.',
   segmentos_apagar: 'Só gestor apaga segmento salvo por outra pessoa.',
+  disparo: 'Só gestor dispara mensagem para uma lista de arquivo.',
 };
 export const motivo403 = (permissao) => MOTIVO_403[permissao] || 'Você não tem permissão para isso.';
 
@@ -202,6 +205,11 @@ export const ROTAS = [
   ['POST',   '/api/retomada/encerrar',                   { perm: 'rodar' }],
   ['GET',    '/api/resultados/avancados',                { perm: 'ver', caro: true }],
   ['GET',    '/api/respostas/pendentes',                 { perm: 'ver' }],
+  // rodada 22: disparo por arquivo (entra na fila das campanhas) e pausar/retomar um lote
+  ['POST',   '/api/disparo/conferir',                    { perm: 'disparo', caro: true }],
+  ['POST',   '/api/disparo',                             { perm: 'disparo', caro: true }],
+  ['POST',   `/api/lotes/${U}/pausar`,                  { perm: 'cancelar_qualquer' }],
+  ['POST',   `/api/lotes/${U}/retomar`,                 { perm: 'cancelar_qualquer' }],
 ].map(([metodo, padrao, regra]) => ({ metodo, padrao, re: new RegExp(`^${padrao}$`), ...regra }));
 
 /** A regra da rota (ou null = não existe). `metodoErrado` quando o caminho existe com outro método. */
