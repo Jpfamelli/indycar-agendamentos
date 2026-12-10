@@ -56,7 +56,7 @@ export async function reabordarRecusados({ dias = 30, limite = 200 } = {}) {
   const prep = r7.prepararRecusados(lista, { jaReabordados: ja });
   const fora = { ...prep.fora, nao_quer: 0, reclamacao: 0, na_oficina: 0, celular_ruim: 0 };
   const foraOptOut = await selecionarTudo('clientes', 'select=telefone_e164&aceita_mensagens=is.false').catch(() => []);
-  const optTels = new Set(foraOptOut.map((c) => c.telefone_e164).filter(Boolean));
+  const optTels = new Set([...foraOptOut.map((c) => c.telefone_e164).filter(Boolean), ...await D.telefonesBloqueados().catch(() => [])]);
   const sit = await D.situacaoDosClientes(prep.candidatos.map((c) => c.telefone), { diasReclamacao: cfg.dias_reclamacao_aberta }).catch(() => new Map());
   const candidatos = [];
   for (const c of prep.candidatos) {

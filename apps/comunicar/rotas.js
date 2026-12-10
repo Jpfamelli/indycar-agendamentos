@@ -377,6 +377,8 @@ export function criarApi(deps) {
     const antes = mudaAceite ? await dados.obterCliente(id) : null;
     const c = await dados.atualizarCliente(id, body, usuario.nome || usuario.email);
     if (!c) return naoAchou(res);
+    // rodada 23: o gestor liberou de novo → o número também sai da lista de bloqueio (senão o PARAR antigo seguiria valendo)
+    if (body.aceita_mensagens === true && c.telefone) await dados.desbloquearTelefone?.(c.telefone);
     if (mudaAceite && antes && antes.aceita_mensagens !== c.aceita_mensagens) {
       auditar(usuario, c.aceita_mensagens ? 'cliente_optin' : 'cliente_optout', 'clientes', id,
         { aceita_mensagens: c.aceita_mensagens, motivo: body.motivo ? String(body.motivo).slice(0, 120) : null });

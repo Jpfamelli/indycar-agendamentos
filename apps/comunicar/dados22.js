@@ -4,8 +4,8 @@
 //     quem não é cliente) e o lote fica em comunicar_lotes com origem 'arquivo';
 //   • PAUSAR = as pendentes do lote viram 'cancelado' com o motivo MOTIVO_PAUSA (status que o
 //     banco já aceita); RETOMAR devolve só essas à fila, de novo espalhadas pelo limite do dia;
-//   • quem respondeu PARAR sem ter cadastro de cliente fica de fora pelo telefone do envio
-//     respondido (o gatilho do banco só marca clientes.aceita_mensagens quando acha o cliente).
+//   • quem respondeu PARAR sem ter cadastro de cliente fica de fora pela lista de bloqueio
+//     (comunicar_bloqueios, rodada 23): o gatilho do banco grava o telefone de todo PARAR.
 // Reexportado por dados.js (export *). Nada aqui roda no import.
 // -----------------------------------------------------------------------------
 import { selecionarTudo, atualizar, contar } from './supabase.js';
@@ -16,10 +16,9 @@ const ENVIOS = 'posvenda_envios';
 export const MOTIVO_PAUSA = 'disparo em pausa';
 const em80 = (lista) => { const r = []; for (let i = 0; i < lista.length; i += 80) r.push(lista.slice(i, i + 80)); return r; };
 
-/** Telefones (DDD + número) que já responderam PARAR a alguma mensagem da oficina, sejam clientes ou não. */
+/** Telefones (DDD + número, com e sem o 9) que pediram PARAR, sejam clientes ou não: a lista de bloqueio. */
 export async function telefonesQuePararam() {
-  const linhas = await selecionarTudo(ENVIOS, 'select=telefone&resposta_tipo=eq.parar');
-  return new Set(linhas.map((e) => D.telefoneNacional(e.telefone)).filter(Boolean));
+  return D.telefonesBloqueados();
 }
 
 /** Pausa o que FALTA do lote (as pendentes que o carteiro ainda não pegou). Devolve quantas. */

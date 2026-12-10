@@ -898,10 +898,52 @@ export async function removerResposta(id) {
 // PORTEIRO — consentimento e intervalo mínimo entre mensagens
 // ============================================================================
 
+// ---- rodada 23: LISTA DE BLOQUEIO por telefone (comunicar_bloqueios) ------------------------------
+// Todo PARAR pelo WhatsApp grava o número aqui (gatilho do banco), seja cliente ou não. Nenhum envio do
+// Comunicar sai para um número desta lista: porteiro, prévia de campanha, disparo por arquivo e a fila.
+T.bloqueios = 'comunicar_bloqueios';
+
+/** O mesmo celular escrito das duas formas que o WhatsApp usa: com e sem o 9 depois do DDD. */
+export function formasDoTelefone(t) {
+  const n = telefoneNacional(t);
+  if (!n) return [];
+  if (n.length === 11 && n[2] === '9') return [n, n.slice(0, 2) + n.slice(3)];
+  if (n.length === 10) return [n, `${n.slice(0, 2)}9${n.slice(2)}`];
+  return [n];
+}
+
+/** Set com os telefones bloqueados, nas duas formas. Se a leitura falha, quem chamou falha junto: nunca envia sem saber. */
+export async function telefonesBloqueados() {
+  const linhas = await selecionarTudo(T.bloqueios, 'select=telefone');
+  return new Set(linhas.flatMap((b) => formasDoTelefone(b.telefone)));
+}
+
+/** Entre os telefones dados, quais estão bloqueados (para a fila: pergunta só pelos números que vão sair agora). */
+export async function bloqueadosEntre(telefones = []) {
+  const formas = [...new Set(telefones.flatMap(formasDoTelefone))];
+  const fora = new Set();
+  for (let i = 0; i < formas.length; i += 80) {
+    for (const b of await selecionar(T.bloqueios, `select=telefone&telefone=in.(${formas.slice(i, i + 80).join(',')})`)) {
+      for (const f of formasDoTelefone(b.telefone)) fora.add(f);
+    }
+  }
+  return fora;
+}
+
+/** O gestor voltou a liberar o cliente: o número sai da lista (venha do WhatsApp ou da equipe). Devolve quantos saíram. */
+export async function desbloquearTelefone(telefone) {
+  const formas = formasDoTelefone(telefone).filter((f) => /^\d{8,20}$/.test(f));
+  if (!formas.length) return 0;
+  return (await remover(T.bloqueios, `telefone=in.(${formas.join(',')})`)).length;
+}
+
 export async function carregarPorteiro(cfg) {
-  const optOut = await selecionarTudo(T.clientes, 'select=id,telefone_e164&aceita_mensagens=is.false');
+  const [optOut, bloqueados] = await Promise.all([
+    selecionarTudo(T.clientes, 'select=id,telefone_e164&aceita_mensagens=is.false'),
+    telefonesBloqueados(),
+  ]);
   const idsFora = new Set(optOut.map((c) => c.id));
-  const telsFora = new Set(optOut.map((c) => c.telefone_e164).filter(Boolean));
+  const telsFora = new Set([...optOut.map((c) => c.telefone_e164).filter(Boolean), ...bloqueados]);
 
   const recentes = new Set();
   const dias = Number(cfg.intervalo_minimo_dias) || 0;
@@ -1480,8 +1522,8 @@ export function peneirarSegmento(lista, { optOut = new Set(), optOutTels = new S
 }
 
 export async function segmentar(filtro, valor) {
-  const fora = await selecionarTudo(T.clientes, 'select=id,telefone_e164&aceita_mensagens=is.false');
-  const optOut = new Set(fora.map((c) => c.id)), optOutTels = new Set(fora.map((c) => c.telefone_e164).filter(Boolean));
+  const [fora, bloqueados] = await Promise.all([selecionarTudo(T.clientes, 'select=id,telefone_e164&aceita_mensagens=is.false'), telefonesBloqueados()]);
+  const optOut = new Set(fora.map((c) => c.id)), optOutTels = new Set([...fora.map((c) => c.telefone_e164).filter(Boolean), ...bloqueados]);
   return peneirarSegmento(await candidatosDoSegmento(filtro, valor), { optOut, optOutTels }).recebem;
 }
 
@@ -1491,8 +1533,8 @@ export async function segmentar(filtro, valor) {
  */
 export async function segmentarComMotivos(filtro, valor, cfg = null) {
   const c = cfg || await obterConfig();
-  const [bruto, porteiro, fora] = await Promise.all([candidatosDoSegmento(filtro, valor), carregarPorteiro(c), selecionarTudo(T.clientes, 'select=telefone_e164&aceita_mensagens=is.false')]);
-  const r = peneirarSegmento(bruto, { porteiro, optOutTels: new Set(fora.map((x) => x.telefone_e164).filter(Boolean)) });
+  const [bruto, porteiro, fora, bloqueados] = await Promise.all([candidatosDoSegmento(filtro, valor), carregarPorteiro(c), selecionarTudo(T.clientes, 'select=telefone_e164&aceita_mensagens=is.false'), telefonesBloqueados()]);
+  const r = peneirarSegmento(bruto, { porteiro, optOutTels: new Set([...fora.map((x) => x.telefone_e164).filter(Boolean), ...bloqueados]) });
   return { lista: r.recebem, total: r.recebem.length, bruto: r.total, pulados: r.pulados, recentes: r.recentes, intervalo_dias: Number(c.intervalo_minimo_dias) || 0 };
 }
 
@@ -2370,7 +2412,7 @@ export async function expirarAtrasados(motivo, limites = LIMITE_ATRASO_H, agora 
   return total;
 }
 
-/** Quem pediu para parar (aceita_mensagens = false) entre os da fila: { ids, tels } — a fila NÃO pode furar o opt-out. */
+/** Quem pediu para parar (cadastro com aceita_mensagens = false ou telefone na lista de bloqueio) entre os da fila: { ids, tels } — a fila NÃO pode furar o opt-out. */
 export async function clientesFora(fila = []) {
   const ids = [...new Set(fila.map((e) => e.cliente_id).filter(ehUuid))];
   const tels = [...new Set(fila.map((e) => telefoneNacional(e.telefone)).filter((t) => t && t.length >= 10))];
@@ -2382,6 +2424,7 @@ export async function clientesFora(fila = []) {
   for (let i = 0; i < tels.length; i += 80) {
     juntar(await selecionar(T.clientes, `select=id,telefone_e164&aceita_mensagens=is.false&telefone_e164=in.(${tels.slice(i, i + 80).join(',')})`));
   }
+  for (const t of await bloqueadosEntre(tels)) fora.tels.add(t);   // rodada 23: número de fora do cadastro que pediu PARAR
   return fora;
 }
 

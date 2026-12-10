@@ -217,8 +217,8 @@ test('permissão no SERVIDOR: sem login 401; atendente 403 em conferir, disparar
 
 test('conferir: conta prontos, repetidos, inválidos (com motivo) e quem pediu PARAR, sem gravar nada', async () => {
   zerar();
-  // um número de fora do cadastro que respondeu PARAR a uma mensagem antiga
-  tabelas.posvenda_envios.push({ id: ID(700), telefone: '5512988880002', tipo: 'campanha', status: 'enviado', resposta_tipo: 'parar', created_at: '2026-01-05T12:00:00Z', enviado_em: '2026-01-05T12:00:00Z' });
+  // um número de fora do cadastro que pediu PARAR há meses: está na lista de bloqueio (rodada 23)
+  tabelas.comunicar_bloqueios = [{ telefone: '12988880002', origem: 'whatsapp', texto: 'PARAR', criado_em: '2026-01-05T12:00:00Z' }];
   const foto = () => JSON.stringify([tabelas.posvenda_envios, tabelas.comunicar_lotes, tabelas.clientes]);
   const antes = foto();
   const s = await subir();
@@ -352,7 +352,7 @@ test('pausar e retomar: o que falta sai da fila e volta; quem pediu PARAR na pau
     assert.equal(fila[2].motivo_pulado, real.MOTIVO_PAUSA);
     assert.equal((await s.chamar('gestor', 'POST', `/api/lotes/${lote}/pausar`, {})).status, 400);   // não há mais nada para pausar
     // durante a pausa: um número de fora respondeu PARAR à primeira mensagem; outra foi cancelada à mão
-    fila.push({ id: ID(800), telefone: fila[2].telefone, tipo: 'campanha', status: 'enviado', resposta_tipo: 'parar', created_at: new Date().toISOString() });
+    (tabelas.comunicar_bloqueios ||= []).push({ telefone: real.telefoneNacional(fila[2].telefone), origem: 'whatsapp', texto: 'parar', criado_em: new Date().toISOString() });
     Object.assign(fila[3], { motivo_pulado: 'campanha cancelada' });
     const r = await s.chamar('gestor', 'POST', `/api/lotes/${lote}/retomar`, {});
     assert.equal(r.status, 200, JSON.stringify(r.json));
@@ -421,4 +421,88 @@ test('a página carrega os dois arquivos do disparo (index e service worker na m
     const regra = A.regraDaRota(metodo, caminho);
     assert.equal(regra.perm, perm, caminho);
   }
+});
+
+// ------------------------------------------------------------------ rodada 23: lista de bloqueio por telefone
+test('r23: o mesmo celular com e sem o 9 depois do DDD é uma pessoa só', () => {
+  assert.deepEqual(real.formasDoTelefone('+55 (12) 99999-0001'), ['12999990001', '1299990001']);
+  assert.deepEqual(real.formasDoTelefone('551288880002'), ['1288880002', '12988880002']);
+  assert.deepEqual(real.formasDoTelefone(''), []);
+  assert.deepEqual(real.formasDoTelefone(null), []);
+});
+
+test('r23: número bloqueado (gravado sem o 9) fica de fora do disparo por arquivo, da campanha e da fila; os outros seguem', async () => {
+  zerar();
+  tabelas.comunicar_bloqueios = [{ telefone: '1299990001', origem: 'whatsapp', texto: 'Sair', criado_em: '2026-03-01T12:00:00Z' }];   // a Maria, como o WhatsApp entregou o número
+  const s = await subir();
+  try {
+    const c = await s.chamar('gestor', 'POST', '/api/disparo/conferir', { contatos: LISTA });
+    assert.equal(c.status, 200, JSON.stringify(c.json));
+    assert.equal(c.json.prontos, 2);                      // o número sem nome e a Carla
+    assert.equal(c.json.parar, 2);                        // Vanderlei (cadastro) e Maria (lista de bloqueio)
+    assert.equal(JSON.stringify(c.json).includes('99990001'), false);
+    const d = await s.chamar('gestor', 'POST', '/api/disparo', { contatos: LISTA, corpo: TEXTO, confirmar: 2 });
+    assert.equal(d.status, 200, JSON.stringify(d.json));
+    assert.deepEqual(tabelas.posvenda_envios.map((e) => real.telefoneNacional(e.telefone)).sort(), ['12988880002', '12999990008']);
+    // o porteiro (campanha por segmento, mensagem avulsa, réguas) também conhece a lista
+    const porteiro = await real.carregarPorteiro({ intervalo_minimo_dias: 0 });
+    assert.equal(porteiro.podeReceber({ cliente_id: null, telefone: '(12) 99999-0001', tipo: 'campanha' }).ok, false);
+    assert.equal(porteiro.podeReceber({ cliente_id: null, telefone: '5512999990001', tipo: 'avulsa' }).definitivo, true);
+    assert.equal(porteiro.podeReceber({ cliente_id: ID(51), telefone: '12999990008', tipo: 'campanha' }).ok, true);
+    // a fila: mensagem que já estava pendente para o número bloqueado não sai
+    const fora = await real.clientesFora([{ cliente_id: null, telefone: '5512999990001' }, { cliente_id: ID(51), telefone: '12999990008' }, { cliente_id: ID(50), telefone: '12999990007' }]);
+    assert.equal(fora.tels.has('12999990001'), true);
+    assert.equal(fora.tels.has('12999990008'), false);
+    assert.equal(fora.ids.has(ID(50)), true);
+    assert.equal(s.enviados.length, 0);
+  } finally { await s.fechar(); }
+});
+
+test('r23: se a lista de bloqueio não pode ser lida, nada é conferido nem disparado', async () => {
+  zerar();
+  const s = await subir();
+  const comBanco = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => (String(url).includes('/rest/v1/comunicar_bloqueios')
+    ? new Response(JSON.stringify({ message: 'fora do ar' }), { status: 500, headers: { 'content-type': 'application/json' } })
+    : comBanco(url, opts));
+  try {
+    const c = await s.chamar('gestor', 'POST', '/api/disparo/conferir', { contatos: LISTA });
+    assert.equal(c.status >= 500, true, JSON.stringify(c.json));
+    const d = await s.chamar('gestor', 'POST', '/api/disparo', { contatos: LISTA, corpo: TEXTO, confirmar: 2 });
+    assert.equal(d.status >= 500, true, JSON.stringify(d.json));
+    assert.equal(tabelas.posvenda_envios.length, 0);
+    assert.equal(tabelas.comunicar_lotes.length, 0);
+  } finally { globalThis.fetch = comBanco; await s.fechar(); }
+});
+
+test('r23: só o gestor libera de novo; ao liberar o cliente, o número sai da lista de bloqueio (nas duas formas)', async () => {
+  zerar();
+  tabelas.comunicar_bloqueios = [
+    { telefone: '1299990007', origem: 'whatsapp', texto: 'PARAR', criado_em: '2026-03-01T12:00:00Z' },   // o Vanderlei
+    { telefone: '12977770001', origem: 'whatsapp', texto: 'sair', criado_em: '2026-03-01T12:00:00Z' },   // outra pessoa: fica
+  ];
+  const s = await subir();
+  try {
+    const a = await s.chamar('atendente', 'PUT', `/api/clientes/${ID(50)}`, { aceita_mensagens: true });
+    assert.equal(a.status, 403);
+    assert.equal(tabelas.comunicar_bloqueios.length, 2);
+    const g = await s.chamar('gestor', 'PUT', `/api/clientes/${ID(50)}`, { aceita_mensagens: true, motivo: 'pediu na recepção' });
+    assert.equal(g.status, 200, JSON.stringify(g.json));
+    assert.equal(g.json.aceita_mensagens, true);
+    assert.deepEqual(tabelas.comunicar_bloqueios.map((b) => b.telefone), ['12977770001']);
+    assert.equal((await real.carregarPorteiro({ intervalo_minimo_dias: 0 })).podeReceber({ cliente_id: ID(50), telefone: '12999990007', tipo: 'campanha' }).ok, true);
+    // desligar um cliente não mexe na lista (o cadastro já guarda o pedido)
+    const off = await s.chamar('atendente', 'PUT', `/api/clientes/${ID(51)}`, { aceita_mensagens: false });
+    assert.equal(off.status, 200, JSON.stringify(off.json));
+    assert.equal(tabelas.comunicar_bloqueios.length, 1);
+  } finally { await s.fechar(); }
+});
+
+test('r23: o SQL da lista de bloqueio grava todo PARAR, solta no VOLTAR e fecha a tabela para o navegador', () => {
+  const sql = ler('scripts/sql/2026-12-09_r23_bloqueios.sql');
+  assert.match(sql, /create table if not exists public\.comunicar_bloqueios/);
+  assert.match(sql, /enable row level security/);
+  assert.match(sql, /revoke all on public\.comunicar_bloqueios from anon, authenticated/);
+  assert.match(sql, /if v_parar then\s+begin\s+insert into public\.comunicar_bloqueios/);
+  assert.match(sql, /delete from public\.comunicar_bloqueios\s+where telefone = v_tel and origem = 'whatsapp'/);
 });
