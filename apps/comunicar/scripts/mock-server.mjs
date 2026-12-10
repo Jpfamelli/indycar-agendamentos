@@ -43,6 +43,12 @@ import { montarSaude, classificarErro } from '../whatsapp.js';
 import { peneirarSegmento, montarRelatorioPorRegua, montarLigacoes } from '../dados.js';
 import { LINKS } from '../acesso.js';
 import { PADRAO_R7, TEXTOS_PADRAO_R7 } from '../r7.js';
+// rodada 22: disparo por arquivo com a MESMA leitura de lista e validação do servidor
+import { prepararLista, validarPedido } from '../rotas22.js';
+import { MOTIVO_PAUSA } from '../dados22.js';
+import { distribuirPorDia } from '../carteiro.js';
+import { telefoneNacional, agoraSP } from '../dados.js';
+const DisparoLista = globalThis.DisparoLista;
 
 /* IA de MENTIRA: o mock usa as funções REAIS do ia.js (validação, correção de
    vocabulário, prévia) com um cliente falso — nada vai para a Anthropic. */
@@ -254,6 +260,7 @@ const ENVIOS_SEMENTE = [
 
 const PERFIS_BASE = JSON.parse(JSON.stringify(PERFIS));
 let ENVIOS;
+let LOTES = []; // rodada 22: lotes guardados (o disparo por arquivo aparece com o selo do arquivo)
 const semearEnvios = () => { ENVIOS = ENVIOS_SEMENTE.map((e) => ({ ...e, criado_por_id: e.criado_por === 'Leonardo' ? PID(3) : (e.criado_por === 'João Pedro' ? PID(1) : null) })); };
 semearEnvios();
 
@@ -502,7 +509,7 @@ http.createServer(async (req, res) => {
     if (p === '/' || p === '/index.html') {
       if (url.searchParams.has('papel')) { const k = url.searchParams.get('papel'); PAPEL = PERFIS[k] ? k : 'admin'; }
       LOGADO = url.searchParams.get('logado') !== '0';
-      if (url.searchParams.get('semente') === '1') { semearEnvios(); semearR3(); semearSegmentos(); WA_MODO = null; for (const c of CLIENTES) c.nascimento = NASC0.get(c.id) ?? null; }
+      if (url.searchParams.get('semente') === '1') { semearEnvios(); LOTES = []; semearR3(); semearSegmentos(); WA_MODO = null; for (const c of CLIENTES) c.nascimento = NASC0.get(c.id) ?? null; }
       if (url.searchParams.has('saude')) SAUDE_OK = url.searchParams.get('saude') === 'ok';
       if (url.searchParams.has('retomada')) RETOMADA = url.searchParams.get('retomada') === '1';
       if (url.searchParams.has('ia')) IA_LIGADA = url.searchParams.get('ia') !== 'off';
@@ -516,7 +523,8 @@ http.createServer(async (req, res) => {
         .replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase[^"]*"><\/script>/, dubleSupabase());
       res.writeHead(200, { 'Content-Type': MIME['.html'] }); return res.end(html);
     }
-    if (p === '/sw.js') { res.writeHead(200, { 'Content-Type': MIME['.js'] }); return res.end('/* sem service worker no modo de teste */'); }
+    // rodada 22: SW_REAL=1 serve o service worker de verdade (para conferir o cache em duas visitas); o padrão segue sem ele
+    if (p === '/sw.js' && process.env.SW_REAL !== '1') { res.writeHead(200, { 'Content-Type': MIME['.js'] }); return res.end('/* sem service worker no modo de teste */'); }
     // rodada 11: o padrão IndyCar (/casa/indycar.css, logo e fontes) mora na Casa, na raiz do repositório
     const naCasa = p.startsWith('/casa/');
     const base = naCasa ? CASA : PUBLIC;
@@ -591,6 +599,53 @@ http.createServer(async (req, res) => {
     if (!ehGestor() && t.responsavel_id !== eu.id && t.criado_por !== eu.id) return json(res, 403, { erro:'Essa tarefa é de outra pessoa.', codigo:'sem_permissao' });
     if (t.status !== 'aberta') return json(res, 400, { erro:'Essa tarefa já foi concluída.' });
     t.status = 'feita'; return json(res, 200, t);
+  }
+
+  // ---- rodada 22: disparo por arquivo. Lista e validação são as do servidor (rotas22.js); a fila é a de mentira.
+  const naoQuerem22 = () => new Set([...CLIENTES.filter((c) => c.aceita_mensagens === false).map((c) => telefoneNacional(c.telefone)),
+    ...ENVIOS.filter((e) => e.resposta_tipo === 'parar').map((e) => telefoneNacional(e.telefone))]);
+  const conferir22 = () => {
+    const lista = prepararLista(body.contatos);
+    const fora = naoQuerem22();
+    const bons = lista.destinos.filter((d) => !fora.has(d.telefone));
+    const dist = distribuirPorDia(bons, { limitePorDia: CFG.limite_por_dia || 300, jaHoje: 0, inicioIso: agora(), hoje: hoje(), horaEnvio: CFG.hora_envio || '09:30', enviaDomingo: !!CFG.envia_domingo });
+    return { lista, bons, dist, parar: lista.destinos.length - bons.length };
+  };
+  if (p === '/api/disparo/conferir' && m === 'POST') {
+    const ruim = validarPedido(body); if (ruim) return json(res, 400, { erro: ruim[1], campo: ruim[0] });
+    const { lista, bons, dist, parar } = conferir22();
+    const sp = agoraSP(new Date()), janela = { inicio: CFG.janela_inicio ?? 8, fim: Math.min(CFG.janela_fim ?? 20, CFG.marketing_fim ?? 18) };
+    return json(res, 200, { recebidos: body.contatos.length, prontos: bons.length, repetidos: lista.repetidos, invalidos: lista.invalidos.slice(0, 200), invalidosTotal: lista.invalidos.length,
+      parar, teto: 0, tetoMax: 3, dias: dist.dias, porDia: dist.porDia, limitePorDia: CFG.limite_por_dia || 300, limitePorHora: CFG.limite_por_hora || 60, limitePorMinuto: CFG.limite_por_minuto || 10,
+      janela, foraDoHorario: sp.hora < janela.inicio || sp.hora >= janela.fim || sp.diaSemana === 0, rodape: true, amostra: bons.slice(0, 5).map((d) => ({ nome: d.nome, telefone: d.telefone })) });
+  }
+  if (p === '/api/disparo' && m === 'POST') {
+    const ruim = validarPedido(body, { comTexto: true }); if (ruim) return json(res, 400, { erro: ruim[1], campo: ruim[0] });
+    const corpo = body.corpo.trim();
+    const links22 = conexoes.linksForaDaCasa(corpo);
+    if (links22.length && body.confirmar_links_externos !== true) return json(res, 409, { erro: `O texto tem link de fora da IndyCar (${links22[0]}). Confirme para enviar mesmo assim.`, codigo: 'link_externo', links: links22 });
+    const { bons, dist } = conferir22();
+    if (!bons.length) return json(res, 400, { erro: 'Não sobrou ninguém para receber: confira os números e quem pediu para parar.', codigo: 'sem_contatos' });
+    if (bons.length !== body.confirmar) return json(res, 409, { erro: `A lista mudou: agora são ${bons.length} contatos, e não ${body.confirmar}. Confira de novo antes de disparar.`, codigo: 'lista_mudou', prontos: bons.length });
+    const lote = uuid();
+    const arquivo = body.arquivo ? String(body.arquivo).replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    for (const d of dist.linhas) ENVIOS.unshift(env(null, 'campanha', { lote, telefone: d.telefone, nome: d.nome, corpo: renderTemplate(DisparoLista.modelo(corpo, !!d.nome), { nome: d.nome }),
+      enviar_em: d.enviar_em, created_at: agora(), criado_por: eu.nome, criado_por_id: eu.id }));
+    LOTES.unshift({ lote, modelo: DisparoLista.modelo(corpo, true), detalhe: arquivo ? `Arquivo ${arquivo}` : 'Lista colada', segmento: null, origem: 'arquivo',
+      total: bons.length, enfileirados: bons.length, pulados: 0, criado_por_id: eu.id, criado_por_nome: eu.nome, freado_em: null, created_at: agora() });
+    return json(res, 200, { ok: true, lote, enfileirados: bons.length, pulados: 0, dias: dist.dias, porDia: dist.porDia, limitePorDia: CFG.limite_por_dia || 300 });
+  }
+  if (p === '/api/lotes' && m === 'GET') return json(res, 200, { lista: LOTES.map((l) => ({ ...l, modelo: undefined, tem_modelo: true })) });
+  if ((mm = p.match(/^\/api\/lotes\/([0-9a-f-]+)\/pausar$/)) && m === 'POST') {
+    let n = 0; for (const e of ENVIOS) if (e.lote === mm[1] && e.status === 'pendente') { e.status = 'cancelado'; e.motivo_pulado = MOTIVO_PAUSA; n++; }
+    return n ? json(res, 200, { ok: true, pausadas: n }) : json(res, 400, { erro: 'Não há mensagem na fila para pausar: já saiu tudo, ou o carteiro está mandando agora.', codigo: 'nada_na_fila' });
+  }
+  if ((mm = p.match(/^\/api\/lotes\/([0-9a-f-]+)\/retomar$/)) && m === 'POST') {
+    const fora = naoQuerem22(); let n = 0, pul = 0;
+    for (const e of ENVIOS) if (e.lote === mm[1] && e.status === 'cancelado' && e.motivo_pulado === MOTIVO_PAUSA) {
+      if (fora.has(telefoneNacional(e.telefone))) { e.status = 'pulado'; e.motivo_pulado = 'cliente pediu para parar'; pul++; } else { e.status = 'pendente'; e.motivo_pulado = null; e.enviar_em = agora(); n++; }
+    }
+    return n || pul ? json(res, 200, { ok: true, retomadas: n, pulados: pul, dias: 1, porDia: { [hoje()]: n } }) : json(res, 400, { erro: 'Não há mensagem em pausa nesse envio.', codigo: 'nada_em_pausa' });
   }
 
   // ---- cancelar o que falta de uma campanha (lote) — só gestor (C8)

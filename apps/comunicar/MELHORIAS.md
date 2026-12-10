@@ -1189,3 +1189,14 @@ Lote 8 — cada rota e cada aviso conferidos um a um (testes de API e do carteir
 - **R10-COM-073** · conserto · Regras informam erro em mensagem longa antes de truncar o conteúdo (teste R10-COM-073 em testes-rodada7-api.mjs) · 4db1b9e
 - **R10-COM-074** · segurança · O estado da regra exige confirmação booleana no cadastro e na edição (teste R10-COM-074 em testes-rodada7-api.mjs) · 4db1b9e
 - **R10-COM-075** · segurança · A ordem da regra exige inteiro dentro da faixa da coluna (teste R10-COM-075 em testes-rodada7-api.mjs) · 4db1b9e
+
+## Rodada 22 (09/12/2026) — disparo por arquivo
+
+Pedido do chefe: "coloca um arquivo CSV com nome e número, mostra a quantia de contatos, coloca a mensagem e ele dispara".
+Mora em Campanhas › **Disparo por arquivo** (só gestor/admin, permissão `disparo`). Relato: `indycar-ferramentas/r8/feito/R22-disparador.md`.
+
+- **R22-COM-001** · novo · Leitor da lista no navegador (`public/disparo-lista.js`, o mesmo arquivo que o servidor importa): vírgula, ponto e vírgula ou tab, com ou sem cabeçalho, colunas em qualquer ordem, aspas, UTF-8, Windows-1252 e UTF-16, lista colada; junta repetidos e separa inválidos com linha e motivo (teste testes-r22)
+- **R22-COM-002** · novo · `POST /api/disparo/conferir` e `POST /api/disparo` (`rotas22.js`): a lista vira uma campanha de sempre (`executarCampanha`): mesma fila, carteiro, limite por dia, rodapé PARAR, freio automático e "retida" com o WhatsApp parado; ninguém vira cliente nem lead (teste testes-r22)
+- **R22-COM-003** · segurança · Quem respondeu PARAR sem ter cadastro fica de fora pelo telefone do envio respondido (`telefonesQuePararam`); o número confirmado na tela tem de bater com a conta do servidor (409 `lista_mudou`) (teste testes-r22)
+- **R22-COM-004** · novo · Pausar e Retomar um lote (`/api/lotes/:id/pausar|retomar`, `dados22.js`), sem coluna nova: as pendentes viram `cancelado` com o motivo "disparo em pausa" e voltam espalhadas pelo limite do dia (teste testes-r22)
+- **R22-COM-005** · conserto · O fechar (×) das janelas tem 44 px de toque no celular
