@@ -58,9 +58,9 @@ test('aprovar e pôr na fila: com o WhatsApp parado o aviso não finge que saiu'
 });
 
 test('a página carrega rodada18.js (index e service worker na versão nova) e a "Próxima saída" respeita a retida', () => {
-  assert.match(ler('public/index.html'), /<script src="rodada18\.js\?v=7\.7\.0"><\/script>/);
+  assert.match(ler('public/index.html'), /<script src="rodada18\.js\?v=7\.8\.0"><\/script>/);
   const sw = ler('public/sw.js');
-  assert.match(sw, /VERSAO = '7\.7\.0'/);
+  assert.match(sw, /VERSAO = '7\.8\.0'/);
   assert.match(sw, /'rodada18\.js'/);
   assert.match(ler('public/rodada4.js'), /el\.dataset\.retida\) continue/);
   assert.match(ler('public/hoje.js'), /R18\?\.pintarReguas\(alvo\.parentNode, h\.estado, resumo\?\.filaPorTipo\)/);

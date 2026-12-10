@@ -892,11 +892,12 @@ async function renderCampanhas({ vez = state._vez } = {}) {
   const grupos = new Map();
   for (const e of envios) {
     const chave = assinaturaCampanha(e);
-    const g = grupos.get(chave) || { lote: e.lote || null, dia: diaSP(e.enviar_em), corpo: e.corpo, total:0, enviadas:0, pendentes:0, respondidas:0, agendaram:0, falhas:0, por: e.criado_por };
+    const g = grupos.get(chave) || { lote: e.lote || null, dia: diaSP(e.enviar_em), corpo: e.corpo, total:0, enviadas:0, pendentes:0, pausadas:0, respondidas:0, agendaram:0, falhas:0, por: e.criado_por };
     g.total++;
     if (e.status === 'enviado') g.enviadas++;
     if (e.status === 'pendente') g.pendentes++;
     if (e.status === 'falhou') g.falhas++;
+    if (e.status === 'cancelado' && e.motivo_pulado === 'disparo em pausa') g.pausadas++;   // rodada 22: lote pausado (volta com Retomar)
     if (e.respondido_em) g.respondidas++;
     if (e.agendou_depois_id) g.agendaram++;
     grupos.set(chave, g);
@@ -907,14 +908,14 @@ async function renderCampanhas({ vez = state._vez } = {}) {
   view.innerHTML = `
     <div class="toolbar">
       <div class="left"><h2>Campanhas</h2><span class="badge-pill bp-gray">${plural(lista.length, 'campanha', 'campanhas')}</span></div>
-      <div class="right"><button type="button" class="btn primary" id="btnNovaCamp">${svg(I.megafone)} Nova campanha</button></div>
+      <div class="right">${pode('disparo') ? `<button type="button" class="btn" id="btnDisparo">${svg(I.upload)} Disparo por arquivo</button>` : ''}<button type="button" class="btn primary" id="btnNovaCamp">${svg(I.megafone)} Nova campanha</button></div>
     </div>
     ${avisoRetidas ? `<p class="r18-aviso" role="status"><span class="selo selo-ruim">Retidas</span><span>${esc(avisoRetidas)}</span></p>` : ''}
     <div id="aprovacoes"></div>
     <div class="panel"><div class="panel-head"><h2>${svg(I.megafone)} Histórico</h2><span class="panel-sub">agrupado por mensagem e dia</span></div>
       <div class="panel-body lista lista-anim">
-        ${lista.length ? lista.map(g => `<article class="camp"${g.lote ? ` data-lote="${esc(g.lote)}"` : ''}>
-            <div class="camp-txt"><span class="d">${esc(rotuloDia(g.dia))}${g.pendentes ? ` · <span style="color:var(--orange-txt)">${esc(naFilaTxt(g.pendentes))}</span>` : ''}${g.falhas ? ` · <span style="color:var(--red-txt)">${g.falhas} falharam</span>` : ''}${g.por ? ` · por ${esc(g.por)}` : ''}</span>
+        ${lista.length ? lista.map(g => `<article class="camp"${g.lote ? ` data-lote="${esc(g.lote)}" data-fila="${g.pendentes}" data-pausa="${g.pausadas}"` : ''}>
+            <div class="camp-txt"><span class="d">${esc(rotuloDia(g.dia))}${g.pendentes ? ` · <span style="color:var(--orange-txt)">${esc(naFilaTxt(g.pendentes))}</span>` : ''}${g.pausadas ? ` · <span style="color:var(--orange-txt)">${g.pausadas} em pausa</span>` : ''}${g.falhas ? ` · <span style="color:var(--red-txt)">${g.falhas} falharam</span>` : ''}${g.por ? ` · por ${esc(g.por)}` : ''}</span>
               <span class="c">${esc(g.corpo)}</span>${g.pendentes && g.lote && pode('cancelar_qualquer') ? `<button type="button" class="btn btn-mini" data-cancelar-lote="${esc(g.lote)}" data-n="${g.pendentes}">Cancelar o que falta (${g.pendentes})</button>` : ''}</div>
             <div class="camp-nums">
               <div><b>${g.enviadas}</b><small>enviadas</small></div>
@@ -924,6 +925,7 @@ async function renderCampanhas({ vez = state._vez } = {}) {
           : vazio(I.megafone, 'Nenhuma campanha ainda', 'Escolha um segmento (ou um cliente), escreva a mensagem e coloque na fila. Quem pediu para parar fica fora sozinho.')}
       </div></div>`;
   $('#btnNovaCamp').addEventListener('click', () => openCampanhaModal());
+  $('#btnDisparo')?.addEventListener('click', () => window.Disparo?.abrir());
   $$('[data-cancelar-lote]', view).forEach(b => b.addEventListener('click', async () => {
     if (!confirm(`Cancelar as ${b.dataset.n} mensagens dessa campanha que ainda não saíram? As que já saíram não mudam.`)) return;
     b.disabled = true;
@@ -932,6 +934,7 @@ async function renderCampanhas({ vez = state._vez } = {}) {
   }));
   pintarAprovacoes();
   window.R7?.pintarCampanhas();
+  window.Disparo?.pintarCampanhas(vez);
 }
 
 function assinaturaCampanha(e) {
