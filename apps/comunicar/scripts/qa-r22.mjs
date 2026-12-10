@@ -141,16 +141,16 @@ try {
       ok(/Pausar \(4\)/.test(cartao) && /Cancelar o que falta \(4\)/.test(cartao), `${sufixo}: Pausar e Cancelar o que falta`);
       await page.$eval('.camp[data-lote]', (el) => el.scrollIntoView({ block: 'center' })); await espera(200);
       await foto(page, `6-historico-${sufixo}`);
-      await page.click('[data-dsp-pausar]');
-      await page.waitForSelector('[data-dsp-retomar]', { timeout: 8000 }); await espera(500);
+      await page.click('[data-dsp="pausar"]');
+      await page.waitForSelector('[data-dsp="retomar"]', { timeout: 8000 }); await espera(500);
       ok(await page.$eval('.camp[data-lote]', (a) => /4 em pausa/.test(a.textContent) && /Retomar \(4\)/.test(a.textContent) && !/na fila/.test(a.querySelector('.d').textContent)), `${sufixo}: pausado mostra "4 em pausa" e Retomar`);
       await page.$eval('.camp[data-lote]', (el) => el.scrollIntoView({ block: 'center' })); await espera(200);
       await foto(page, `7-pausado-${sufixo}`);
       med = await medir(page, '.camp button');
       ok(med.lateral <= 0, `${sufixo}: Histórico sem rolagem lateral`);
       if (celular) ok(med.pequenos.length === 0, `${sufixo}: botões do Histórico com 44 px${med.pequenos.length ? ' · ' + med.pequenos.join(', ') : ''}`);
-      await page.click('[data-dsp-retomar]');
-      await page.waitForSelector('[data-dsp-pausar]', { timeout: 8000 }); await espera(400);
+      await page.click('[data-dsp="retomar"]');
+      await page.waitForSelector('[data-dsp="pausar"]', { timeout: 8000 }); await espera(400);
       ok(await page.$eval('.camp[data-lote]', (a) => /4 na fila/.test(a.textContent)), `${sufixo}: retomado volta para a fila`);
       // as 4 mensagens na fila são as da prévia (uma por pessoa, a sem nome sem o chamado)
       const fila = await page.evaluate(async () => { const lote = document.querySelector('.camp[data-lote]').dataset.lote; return (await api('GET', '/envios?tipo=campanha&status=pendente&limite=50')).filter((e) => e.lote === lote).map((e) => e.corpo.slice(0, 22)).sort(); });

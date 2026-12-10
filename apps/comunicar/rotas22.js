@@ -7,6 +7,7 @@
 //   POST /api/disparo              põe na fila (só gestor/admin; confirma o número de contatos)
 //   POST /api/lotes/:id/pausar     segura o que falta do lote
 //   POST /api/lotes/:id/retomar    devolve o que estava em pausa à fila
+//   GET  /api/lotes/:id/andamento  enviadas, na fila, em pausa e falhas, contadas no banco
 // Cada rota tem a sua regra em acesso.js › ROTAS (rota sem regra = 404).
 // -----------------------------------------------------------------------------
 import './public/disparo-lista.js'; // a MESMA leitura de nome/telefone/texto da tela (globalThis.DisparoLista)
@@ -143,4 +144,7 @@ export function registrarRotas22(c) {
     auditar(usuario, 'lote_retomado', 'posvenda_envios', lote, { retomadas: r.retomadas, pulados: r.pulados, dias: r.dias });
     return ok(res, { ok: true, ...r });
   });
+
+  /* O andamento exato de um lote (contado no banco): a tela lê só as últimas 1.000 mensagens de campanha. */
+  rota('GET', `/api/lotes/${U}/andamento`, async ({ res, url }) => ok(res, await dados.andamentoDoLote(idDe(url.pathname))));
 }

@@ -8,7 +8,7 @@
 //     respondido (o gatilho do banco só marca clientes.aceita_mensagens quando acha o cliente).
 // Reexportado por dados.js (export *). Nada aqui roda no import.
 // -----------------------------------------------------------------------------
-import { selecionarTudo, atualizar } from './supabase.js';
+import { selecionarTudo, atualizar, contar } from './supabase.js';
 import * as D from './dados.js';
 import { distribuirPorDia } from './carteiro.js';
 
@@ -61,4 +61,19 @@ export async function retomarLote(lote, { agora = Date.now() } = {}) {
     }
   }
   return { retomadas, pulados: fora.length, dias: dist.dias, porDia: dist.porDia };
+}
+
+/**
+ * Andamento EXATO de um lote, contado no banco (a tela de Campanhas lê só as últimas 1.000 mensagens,
+ * e um disparo grande passa disso): enviadas, na fila, em pausa, falharam, de fora e quem respondeu.
+ */
+export async function andamentoDoLote(lote) {
+  if (!D.ehUuid(lote)) return null;
+  const n = (filtro) => contar(ENVIOS, `lote=eq.${lote}&${filtro}`).then((x) => Number(x) || 0);
+  const pausa = encodeURIComponent(MOTIVO_PAUSA);
+  const [total, enviadas, naFila, emPausa, falharam, puladas, responderam, agendaram, pararam] = await Promise.all([
+    n('select=id'), n('status=eq.enviado'), n('status=eq.pendente'), n(`status=eq.cancelado&motivo_pulado=eq.${pausa}`), n('status=eq.falhou'),
+    n('status=eq.pulado'), n('respondido_em=not.is.null'), n('agendou_depois_id=not.is.null'), n('resposta_tipo=eq.parar'),
+  ]);
+  return { lote, total, enviadas, na_fila: naFila, em_pausa: emPausa, falharam, puladas, canceladas: Math.max(0, total - enviadas - naFila - emPausa - falharam - puladas), responderam, agendaram, pararam };
 }

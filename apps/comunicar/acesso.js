@@ -210,6 +210,7 @@ export const ROTAS = [
   ['POST',   '/api/disparo',                             { perm: 'disparo', caro: true }],
   ['POST',   `/api/lotes/${U}/pausar`,                  { perm: 'cancelar_qualquer' }],
   ['POST',   `/api/lotes/${U}/retomar`,                 { perm: 'cancelar_qualquer' }],
+  ['GET',    `/api/lotes/${U}/andamento`,               { perm: 'ver' }],
 ].map(([metodo, padrao, regra]) => ({ metodo, padrao, re: new RegExp(`^${padrao}$`), ...regra }));
 
 /** A regra da rota (ou null = não existe). `metodoErrado` quando o caminho existe com outro método. */

@@ -363,6 +363,12 @@ test('pausar e retomar: o que falta sai da fila e volta; quem pediu PARAR na pau
     assert.equal(fila[4].motivo_pulado, null);
     assert.equal((await s.chamar('gestor', 'POST', `/api/lotes/${lote}/retomar`, {})).status, 400);
     assert.deepEqual(auditoria.map((a) => a.p_acao), ['disparo_arquivo', 'lote_pausado', 'lote_retomado']);
+    // o andamento é contado no banco (a tela só lê as últimas 1.000 mensagens de campanha); qualquer um da equipe vê
+    const and = await s.chamar('atendente', 'GET', `/api/lotes/${lote}/andamento`);
+    assert.equal(and.status, 200);
+    assert.deepEqual(and.json, { lote, total: 6, enviadas: 1, na_fila: 3, em_pausa: 0, falharam: 0, puladas: 1, canceladas: 1, responderam: 0, agendaram: 0, pararam: 0 });
+    await s.chamar('gestor', 'POST', `/api/lotes/${lote}/pausar`, {});
+    assert.equal((await s.chamar('gestor', 'GET', `/api/lotes/${lote}/andamento`)).json.em_pausa, 2);
     assert.equal(s.enviados.length, 0);
   } finally { await s.fechar(); }
 });
@@ -411,7 +417,7 @@ test('a página carrega os dois arquivos do disparo (index e service worker na m
   assert.equal(index.includes('?v=7.7.0'), false);
   assert.match(ler('public/styles.css'), /\[hidden\]\{display:none!important\}/);
   for (const [metodo, caminho, perm] of [['POST', '/api/disparo/conferir', 'disparo'], ['POST', '/api/disparo', 'disparo'],
-    ['POST', `/api/lotes/${ID(1)}/pausar`, 'cancelar_qualquer'], ['POST', `/api/lotes/${ID(1)}/retomar`, 'cancelar_qualquer']]) {
+    ['POST', `/api/lotes/${ID(1)}/pausar`, 'cancelar_qualquer'], ['POST', `/api/lotes/${ID(1)}/retomar`, 'cancelar_qualquer'], ['GET', `/api/lotes/${ID(1)}/andamento`, 'ver']]) {
     const regra = A.regraDaRota(metodo, caminho);
     assert.equal(regra.perm, perm, caminho);
   }

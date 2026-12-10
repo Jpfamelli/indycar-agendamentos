@@ -636,6 +636,12 @@ http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, lote, enfileirados: bons.length, pulados: 0, dias: dist.dias, porDia: dist.porDia, limitePorDia: CFG.limite_por_dia || 300 });
   }
   if (p === '/api/lotes' && m === 'GET') return json(res, 200, { lista: LOTES.map((l) => ({ ...l, modelo: undefined, tem_modelo: true })) });
+  if ((mm = p.match(/^\/api\/lotes\/([0-9a-f-]+)\/andamento$/)) && m === 'GET') {
+    const doLote = ENVIOS.filter((e) => e.lote === mm[1]), n = (f) => doLote.filter(f).length;
+    return json(res, 200, { lote: mm[1], total: doLote.length, enviadas: n((e) => e.status === 'enviado'), na_fila: n((e) => e.status === 'pendente'),
+      em_pausa: n((e) => e.status === 'cancelado' && e.motivo_pulado === MOTIVO_PAUSA), falharam: n((e) => e.status === 'falhou'), puladas: n((e) => e.status === 'pulado'),
+      canceladas: n((e) => e.status === 'cancelado' && e.motivo_pulado !== MOTIVO_PAUSA), responderam: n((e) => e.respondido_em), agendaram: n((e) => e.agendou_depois_id), pararam: n((e) => e.resposta_tipo === 'parar') });
+  }
   if ((mm = p.match(/^\/api\/lotes\/([0-9a-f-]+)\/pausar$/)) && m === 'POST') {
     let n = 0; for (const e of ENVIOS) if (e.lote === mm[1] && e.status === 'pendente') { e.status = 'cancelado'; e.motivo_pulado = MOTIVO_PAUSA; n++; }
     return n ? json(res, 200, { ok: true, pausadas: n }) : json(res, 400, { erro: 'Não há mensagem na fila para pausar: já saiu tudo, ou o carteiro está mandando agora.', codigo: 'nada_na_fila' });

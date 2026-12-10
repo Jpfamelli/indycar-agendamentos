@@ -243,27 +243,48 @@
     const cartoes = $$('.camp[data-lote]', view);
     if (!cartoes.length) return;
     const gestor = pode('cancelar_qualquer');
-    for (const a of cartoes) {
-      const alvo = $('.camp-txt', a); if (!alvo || $('.dsp-acao', a)) continue;
+    const FEITO = {
+      pausar: (r) => `${n0(r.pausadas)} ${r.pausadas === 1 ? 'mensagem em pausa' : 'mensagens em pausa'}. O que já saiu não muda.`,
+      retomar: (r) => `${n0(r.retomadas)} de volta à fila${r.pulados ? ` · ${n0(r.pulados)} de fora (pediu PARAR)` : ''}${r.dias > 1 ? ` · em ${r.dias} dias` : ''}.`,
+    };
+    /** Pausar/Retomar de um cartão, pelos números dele (refeitos quando chega o andamento exato). */
+    const botoes = (a) => {
+      $$('.dsp-acao', a).forEach((b) => b.remove());
+      const alvo = $('.camp-txt', a); if (!alvo || !gestor) return;
       const fila = Number(a.dataset.fila) || 0, pausa = Number(a.dataset.pausa) || 0;
-      if (gestor && fila) alvo.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-mini dsp-acao" data-dsp-pausar="${esc(a.dataset.lote)}">${svg(I.pausa)} Pausar (${fila})</button>`);
-      if (gestor && pausa) alvo.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-mini dsp-acao" data-dsp-retomar="${esc(a.dataset.lote)}">${svg(I.play)} Retomar (${pausa})</button>`);
-    }
-    const agir = (b, caminho, feito) => b.addEventListener('click', async () => {
-      b.disabled = true;
-      try { const r = await api('POST', `/lotes/${b.dataset.dspPausar || b.dataset.dspRetomar}/${caminho}`, {}); toast(feito(r), 'ok', 5500); if (vez === state._vez) await route(null, { quieto: true }); }
-      catch (e) { toast(e.message || 'Não consegui agora.', 'err', 6000); b.disabled = false; }
-    });
-    $$('[data-dsp-pausar]', view).forEach((b) => agir(b, 'pausar', (r) => `${n0(r.pausadas)} ${r.pausadas === 1 ? 'mensagem em pausa' : 'mensagens em pausa'}. O que já saiu não muda.`));
-    $$('[data-dsp-retomar]', view).forEach((b) => agir(b, 'retomar', (r) => `${n0(r.retomadas)} de volta à fila${r.pulados ? ` · ${n0(r.pulados)} de fora (pediu PARAR)` : ''}${r.dias > 1 ? ` · em ${r.dias} dias` : ''}.`));
+      if (fila) alvo.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-mini dsp-acao" data-dsp="pausar">${svg(I.pausa)} Pausar (${n0(fila)})</button>`);
+      if (pausa) alvo.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-mini dsp-acao" data-dsp="retomar">${svg(I.play)} Retomar (${n0(pausa)})</button>`);
+      $$('.dsp-acao', a).forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        try { const r = await api('POST', `/lotes/${a.dataset.lote}/${b.dataset.dsp}`, {}); toast(FEITO[b.dataset.dsp](r), 'ok', 5500); if (vez === state._vez) await route(null, { quieto: true }); }
+        catch (e) { toast(e.message || 'Não consegui agora.', 'err', 6000); b.disabled = false; }
+      }));
+    };
+    cartoes.forEach(botoes);
+
     let lotes;
     try { lotes = (await api('GET', '/lotes')).lista || []; } catch { return; }
     if (vez !== state._vez) return;
-    for (const l of lotes) {
-      if (l.origem !== 'arquivo') continue;
-      const d = $(`.camp[data-lote="${l.lote}"] .camp-txt .d`, view);
-      if (!d || $('.dsp-selo', d)) continue;
-      d.insertAdjacentHTML('afterbegin', `<span class="dsp-selo">${esc(l.detalhe || 'Arquivo')}</span> · `);
+    const deArquivo = lotes.filter((l) => l.origem === 'arquivo').map((l) => ({ l, a: $(`.camp[data-lote="${l.lote}"]`, view) })).filter((x) => x.a).slice(0, 10);
+    if (!deArquivo.length) return;
+    /* a tela lê só as últimas 1.000 mensagens de campanha: o disparo por arquivo mostra a conta exata do banco */
+    const estadoWa = window.R18 ? await window.R18.estado().catch(() => null) : null;
+    await Promise.all(deArquivo.map(async (x) => { x.n = await api('GET', `/lotes/${x.l.lote}/andamento`).catch(() => null); }));
+    if (vez !== state._vez) return;
+    for (const { l, a, n } of deArquivo) {
+      const d = $('.camp-txt .d', a); if (!d) continue;
+      const selo = `<span class="dsp-selo">${esc(l.detalhe || 'Arquivo')}</span>`;
+      if (!n) { if (!$('.dsp-selo', d)) d.insertAdjacentHTML('afterbegin', `${selo} · `); continue; }
+      a.dataset.fila = n.na_fila; a.dataset.pausa = n.em_pausa;
+      const fila = n.na_fila ? (window.R18 ? window.R18.rotuloFila(n.na_fila, estadoWa) : `${n.na_fila} na fila`) : '';
+      d.innerHTML = [selo, esc(rotuloDia(diaSP(l.created_at))), fila ? `<span style="color:var(--orange-txt)">${esc(fila)}</span>` : '',
+        n.em_pausa ? `<span style="color:var(--orange-txt)">${n0(n.em_pausa)} em pausa</span>` : '', n.falharam ? `<span style="color:var(--red-txt)">${n0(n.falharam)} falharam</span>` : '',
+        l.criado_por_nome ? `por ${esc(l.criado_por_nome)}` : ''].filter(Boolean).join(' · ');
+      const nums = $$('.camp-nums b', a);
+      [n.enviadas, n.responderam, n.agendaram].forEach((v, i) => { if (nums[i]) nums[i].textContent = n0(v); });
+      const cancelar = $('[data-cancelar-lote]', a);
+      if (cancelar) { if (n.na_fila) { cancelar.dataset.n = n.na_fila; cancelar.textContent = `Cancelar o que falta (${n0(n.na_fila)})`; } else cancelar.remove(); }
+      botoes(a);
     }
   };
 
