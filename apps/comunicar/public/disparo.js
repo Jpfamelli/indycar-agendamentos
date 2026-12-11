@@ -89,6 +89,7 @@
           <div class="dsp-num${totalInv ? ' alerta' : ''}"><b>${n0(totalInv)}</b><small>${totalInv === 1 ? 'inválido' : 'inválidos'}</small></div>
           <div class="dsp-num"><b>${n0(r.parar)}</b><small>${r.parar === 1 ? 'pediu PARAR' : 'pediram PARAR'}</small></div>
         </div>
+        ${c.lido.dddAssumido ? `<p class="dica">${n0(c.lido.dddAssumido)} ${c.lido.dddAssumido === 1 ? 'número veio sem DDD e ficou' : 'números vieram sem DDD e ficaram'} com o ${esc(L.DDD_PADRAO)}.</p>` : ''}
         ${r.parar ? `<p class="dica">Quem pediu PARAR fica de fora, sempre.</p>` : ''}
         ${r.teto ? `<p class="dica">${n0(r.teto)} já ${r.teto === 1 ? 'recebeu' : 'receberam'} ${r.tetoMax} campanhas em 30 dias e ${r.teto === 1 ? 'fica' : 'ficam'} de fora desta vez.</p>` : ''}
         ${totalInv ? `<details class="dsp-invalidos"><summary>Ver ${totalInv === 1 ? 'o inválido' : `os ${n0(totalInv)} inválidos`}</summary>

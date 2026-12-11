@@ -84,8 +84,13 @@ test('telefone: +55, zero na frente, máscara e ".0" da planilha viram DDD + nú
   ok('12 3633-1234', '1236331234');          // fixo passa aqui; quem barra é o validarCelular do servidor
   ok(12999990001, '12999990001');
   const ruim = (bruto, re) => { const r = L.normalizarTelefone(bruto); assert.equal(r.nacional, ''); assert.match(r.motivo, re, bruto); };
-  ruim('99999-0001', /faltou o DDD/);
-  ruim('3633-1234', /faltou o DDD/);
+  // sem DDD: assume o 12 da oficina e avisa
+  assert.deepEqual(L.normalizarTelefone('99999-0001'), { nacional: '12999990001', dddAssumido: true });
+  assert.deepEqual(L.normalizarTelefone('3633-1234'), { nacional: '1236331234', dddAssumido: true });   // fixo: o servidor barra depois
+  assert.equal(L.normalizarTelefone('12 99999-0001').dddAssumido, undefined);
+  ruim('123456789', /curto demais/);          // 9 dígitos sem começar com 9 não é celular sem DDD
+  { const r = L.lerContatos('Ana;99999-0001\nBia;12 98888-0002\nAna de novo;12 99999-0001');
+    assert.equal(r.dddAssumido, 1); assert.equal(r.repetidos, 1); assert.deepEqual(r.contatos.map((c) => c.telefone), ['12999990001', '12988880002']); }
   ruim('5,51299E+12', /formato científico/);
   ruim('1.2E+10', /formato científico/);
   ruim('', /sem telefone/);
@@ -94,10 +99,10 @@ test('telefone: +55, zero na frente, máscara e ".0" da planilha viram DDD + nú
 });
 
 test('lista: repetido é juntado (o nome que faltava vem da outra linha) e inválido fica à parte, com linha e motivo', () => {
-  const r = L.lerContatos(linhas('nome;numero', ';12999990001', 'Maria Souza;+55 (12) 99999-0001', 'Maria S.;12999990001', 'Zé;99999-0003', 'Ana;5,51E+12', ';', 'Bia;12988880002'));
+  const r = L.lerContatos(linhas('nome;numero', ';12999990001', 'Maria Souza;+55 (12) 99999-0001', 'Maria S.;12999990001', 'Zé;999-0003', 'Ana;5,51E+12', ';', 'Bia;12988880002'));
   assert.deepEqual(so(r), ['Maria Souza|12999990001', 'Bia|12988880002']);
   assert.equal(r.repetidos, 2);
-  assert.deepEqual(r.invalidos.map((i) => [i.linha, i.nome, i.motivo.split(' ')[0]]), [[5, 'Zé', 'faltou'], [6, 'Ana', 'a']]);
+  assert.deepEqual(r.invalidos.map((i) => [i.linha, i.nome, i.motivo.split(' ')[0]]), [[5, 'Zé', 'número'], [6, 'Ana', 'a']]);
 });
 
 test('lista: vazia, só cabeçalho, sem coluna de telefone e acima do limite param com mensagem clara (nada pela metade)', () => {
@@ -189,7 +194,7 @@ const LISTA = [
   { nome: 'Vanderlei', telefone: '5512999990007', linha: 4 },      // cliente que pediu PARAR
   { nome: 'Fixo', telefone: '1236331234', linha: 5 },              // fixo: não recebe WhatsApp
   { nome: 'Maria de novo', telefone: '12 99999-0001', linha: 6 },  // repetido
-  { nome: 'Sem DDD', telefone: '99999-0003', linha: 7 },
+  { nome: 'Curto', telefone: '999-0003', linha: 7 },
   { nome: 'Carla Dias', telefone: '12999990008', linha: 8 },       // cliente que aceita
 ];
 const TEXTO = 'Oi {nome}, a IndyCar tem novidade para você.';
@@ -229,9 +234,9 @@ test('conferir: conta prontos, repetidos, inválidos (com motivo) e quem pediu P
     assert.equal(r.json.prontos, 2);                     // Maria e Carla
     assert.equal(r.json.repetidos, 1);
     assert.equal(r.json.parar, 2);                       // o cliente Vanderlei e o número de fora que respondeu PARAR
-    assert.deepEqual(r.json.invalidos.map((i) => [i.linha, i.nome]), [[5, 'Fixo'], [7, 'Sem DDD']]);
+    assert.deepEqual(r.json.invalidos.map((i) => [i.linha, i.nome]), [[5, 'Fixo'], [7, 'Curto']]);
     assert.match(r.json.invalidos[0].motivo, /fixo/);
-    assert.match(r.json.invalidos[1].motivo, /DDD/);
+    assert.match(r.json.invalidos[1].motivo, /curto demais/);
     assert.equal(r.json.invalidosTotal, 2);
     assert.equal(r.json.limitePorDia, 300);
     assert.equal(r.json.limitePorHora, 60);
@@ -407,7 +412,7 @@ test('servidor e tela leem a lista com a MESMA função; o texto da fila é o da
 
 test('a página carrega os dois arquivos do disparo (index e service worker na mesma versão) e as rotas novas têm regra e handler', () => {
   const versao = /VERSAO = '([\d.]+)'/.exec(ler('public/sw.js'))[1];
-  assert.equal(versao, '7.8.0');
+  assert.equal(versao, '7.8.1');
   const index = ler('public/index.html'), sw = ler('public/sw.js');
   for (const arq of ['disparo-lista.js', 'disparo.js']) {
     assert.ok(index.includes(`<script src="${arq}?v=${versao}"></script>`), arq);

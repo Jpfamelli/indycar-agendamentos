@@ -5,11 +5,13 @@
    para montar a mensagem (rotas22.js), então a prévia é o que sai. Testado em scripts/testes-r22.mjs.
 
    Telefone: a regra é a que o app já usa (dados.js › telefoneNacional + r7.js › validarCelular):
-   DDD + número, sem o 55. Número sem DDD NÃO ganha DDD sozinho: aparece na lista de inválidos.
+   DDD + número, sem o 55. Número sem DDD (8 dígitos, ou 9 começando com 9) ganha o DDD da oficina,
+   12 (decisão do dono, 11/12), e a prévia conta quantos foram.
    =============================================================================================== */
 (function (raiz) {
   'use strict';
 
+  const DDD_PADRAO = '12';
   const LIMITES = { linhas: 2000, bytes: 1024 * 1024, texto: 2000, nome: 80 };
   const BOM = String.fromCharCode(0xfeff);
   const MARCA = String.fromCharCode(1);
@@ -91,7 +93,7 @@
     let d = soDigitos(s).replace(/^0+/, '');
     if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
     if (!d) return { nacional: '', motivo: 'sem telefone' };
-    if (d.length === 8 || d.length === 9) return { nacional: '', motivo: 'faltou o DDD' };
+    if (d.length === 8 || (d.length === 9 && d[0] === '9')) return { nacional: DDD_PADRAO + d, dddAssumido: true };
     if (d.length < 10) return { nacional: '', motivo: `número curto demais (${d.length} dígitos)` };
     if (d.length > 11) return { nacional: '', motivo: `número longo demais (${d.length} dígitos)` };
     return { nacional: d };
@@ -171,7 +173,7 @@
     }
 
     const contatos = [], invalidos = [], porTelefone = new Map();
-    let repetidos = 0;
+    let repetidos = 0, dddAssumido = 0;
     for (const l of linhas) {
       const direta = diretas.get(l);
       const nome = arrumarNome(direta ? direta.nome : (colNome >= 0 ? l.celulas[colNome] : ''));
@@ -180,11 +182,12 @@
       if (!tel.nacional) { invalidos.push({ linha: l.n, nome, telefone: String(bruto).slice(0, 40), motivo: tel.motivo }); continue; }
       const ja = porTelefone.get(tel.nacional);
       if (ja) { repetidos++; if (!ja.nome && nome) ja.nome = nome; continue; }
+      if (tel.dddAssumido) dddAssumido++;
       const c = { nome, telefone: tel.nacional, linha: l.n };
       porTelefone.set(tel.nacional, c);
       contatos.push(c);
     }
-    return { contatos, invalidos, repetidos, linhas: linhas.length, cabecalho, separador, erro: null };
+    return { contatos, invalidos, repetidos, dddAssumido, linhas: linhas.length, cabecalho, separador, erro: null };
   }
 
   /** As variáveis do texto que este disparo NÃO tem (a lista só traz nome e número). */
@@ -245,7 +248,7 @@
   }
 
   raiz.DisparoLista = {
-    LIMITES, decodificar, detectarSeparador, lerCsv, normalizarTelefone, arrumarNome, primeiroNome, lerContatos,
+    LIMITES, DDD_PADRAO, decodificar, detectarSeparador, lerCsv, normalizarTelefone, arrumarNome, primeiroNome, lerContatos,
     variaveisEstranhas, tirarNome, modelo, mensagem, mostrarTelefone, estimativa,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

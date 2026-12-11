@@ -20,7 +20,7 @@ const puppeteer = require(process.env.PUPPETEER_CORE || path.join(aqui, '../../.
 // a planilha do chefe: salva pelo Excel ("CSV separado por ponto e vírgula", Windows-1252), com tudo o que costuma vir errado
 const NL = String.fromCharCode(13, 10);
 const planilha = ['Nome;Telefone', 'MARIA APARECIDA SOUZA;(12) 99999-0101', 'José da Conceição;12 98888-0202', ';12 97777-0303', 'Maria de novo;+55 12 99999-0101',
-  'Vanderlei Santos;12999990007', 'Zé sem DDD;99999-0404', 'Fixo da loja;12 3633-1234', 'Planilha estragou;5,51E+12', '"Souza; Bia";12 96666-0505', ''].join(NL);
+  'Vanderlei Santos;12999990007', 'Zé curto;999-0404', 'Fixo da loja;12 3633-1234', 'Planilha estragou;5,51E+12', '"Souza; Bia";12 96666-0505', ''].join(NL);
 const pasta = path.join(os.tmpdir(), 'qa-r22');
 await mkdir(pasta, { recursive: true });
 const arqBom = path.join(pasta, 'contatos da feira.csv'), arqGrande = path.join(pasta, 'grande.csv');
@@ -86,7 +86,7 @@ try {
       ok(previa[0] === 'Maria Aparecida Souza(12) 99999-0101' && previa[1].startsWith('José da Conceição') && previa[2].startsWith('sem nome') && previa[3].startsWith('Bia Souza'), `${sufixo}: prévia com acento do Excel, nome arrumado e aspas (${previa.join(' / ')})`);
       await page.$eval('.dsp-invalidos summary', (s) => s.click()); await espera(200);
       const invalidos = await page.$$eval('.dsp-inv li', (trs) => trs.map((t) => [...t.children].map((c) => c.textContent).join('|')));
-      ok(invalidos.length === 3 && invalidos[0] === 'Zé sem DDD|99999-0404|linha 7 · faltou o DDD' &&/fixo/.test(invalidos[1]) && /formato científico/.test(invalidos[2]), `${sufixo}: lista de inválidos com linha e motivo`);
+      ok(invalidos.length === 3 && invalidos[0] === 'Zé curto|999-0404|linha 7 · número curto demais (7 dígitos)' &&/fixo/.test(invalidos[1]) && /formato científico/.test(invalidos[2]), `${sufixo}: lista de inválidos com linha e motivo`);
       await page.$eval('#dspBody', (b) => { b.scrollTop = 0; });
       await fotoJanela(page, `3-lista-conferida-${sufixo}`);
       if (celular) { await page.$eval('#dspBody', (b) => { b.scrollTop = b.scrollHeight; }); await espera(150); await fotoJanela(page, `3b-lista-invalidos-${sufixo}`); }
@@ -234,8 +234,8 @@ try {
       ok(await page.evaluate(async () => { const r = await navigator.serviceWorker?.getRegistration(); return !!(r?.active || r?.installing || r?.waiting); }), `visita ${visita}: service worker registrado`);
       ok(await page.evaluate(() => !!window.Disparo && !!window.DisparoLista), `visita ${visita}: os dois arquivos do disparo carregaram`);
     }
-    ok(await page.evaluate(async () => { const c = await caches.keys(); const k = c.find((x) => /^comunicar-v7\.8\.0$/.test(x)); if (!k) return false;
-      const urls = (await (await caches.open(k)).keys()).map((r) => r.url); return ['disparo-lista.js', 'disparo.js'].every((a) => urls.some((u) => u.includes(`/${a}?v=7.8.0`))); }), 'cache 7.8.0 guarda disparo-lista.js e disparo.js');
+    ok(await page.evaluate(async () => { const c = await caches.keys(); const k = c.find((x) => /^comunicar-v7\.8\.1$/.test(x)); if (!k) return false;
+      const urls = (await (await caches.open(k)).keys()).map((r) => r.url); return ['disparo-lista.js', 'disparo.js'].every((a) => urls.some((u) => u.includes(`/${a}?v=7.8.1`))); }), 'cache 7.8.1 guarda disparo-lista.js e disparo.js');
     await irCampanhas(page);
     await page.click('#btnDisparo'); await espera(300);
     ok(await page.$('#dspSolta') !== null, 'com o service worker, a janela do disparo abre');
